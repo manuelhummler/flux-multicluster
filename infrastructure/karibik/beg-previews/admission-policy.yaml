@@ -112,8 +112,10 @@ spec:
     # Ohne enabled legt der Operator den Client deaktiviert an (Spike A 2026-11-25) – sonst stilles invalid_client
     - expression: has(variables.client.enabled) && variables.client.enabled == true
       message: "Preview-Clients brauchen client.enabled: true (Operator-Default ist deaktiviert)"
-    - expression: object.metadata.name in ['beg-' + variables.id + '-crm', 'beg-' + variables.id + '-portal']
-      message: "Nur die Clients der eigenen Preview: beg-<id>-crm / beg-<id>-portal"
+    # -crm-web: oeffentlicher PKCE-Client des React-CRM (beg-verwaltung portal/apps/crm)
+    - expression: >-
+        object.metadata.name in ['crm', 'portal', 'crm-web'].map(c, 'beg-' + variables.id + '-' + c)
+      message: "Nur die Clients der eigenen Preview: beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web"
     - expression: >-
         !has(variables.client.redirectUris) ||
         variables.client.redirectUris.all(u, variables.origins.exists(o, u.startsWith(o + '/')))

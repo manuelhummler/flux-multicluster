@@ -6,7 +6,7 @@ Loescht im Realm "beg" der Keycloak-Instanz "beg":
   (eingeschaltet vom Realm-Setup-Job, authDetails.clientId = interne Client-UUID) – die App braucht dafuer keinen
   Preview-Code,
 - E2E-Nutzer (username "e2e-...") aelter als 24 h (Teardown der Suite ist fehlgeschlagen),
-- Clients beg-<id>-crm / beg-<id>-portal ohne Namespace (Keycloak war beim Abbau der Preview nicht erreichbar).
+- Clients beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web ohne Namespace (Keycloak war beim Abbau der Preview nicht erreichbar).
 Feste Testnutzer (Realm-Import, kein Admin-Event) und Service-Account-Nutzer bleiben immer.
 
 Umgebung: KEYCLOAK_URL, REALM, CLIENT_ID, CLIENT_SECRET, DRY_RUN=1 (nur ausgeben).
@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 E2E_MAX_AGE_MS = 24 * 3600 * 1000
-CLIENT_PATTERN = re.compile(r"^beg-(.+)-(crm|portal)$")
+CLIENT_PATTERN = re.compile(r"^beg-(.+)-(crm|portal|crm-web)$")
 NAMESPACE_PATTERN = re.compile(r"^beg-(mr-\d+|main)$")
 
 

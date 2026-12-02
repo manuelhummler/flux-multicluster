@@ -84,6 +84,10 @@ class SelectClientsTest(unittest.TestCase):
         clients = [{"id": "c1", "clientId": "beg-mr-7-crm"}, {"id": "c2", "clientId": "beg-mr-7-portal"}]
         self.assertEqual(cleanup.select_clients_to_delete(clients, {"mr-12"}), ["c1", "c2"])
 
+    def test_react_crm_client_of_vanished_preview_is_deleted(self):
+        clients = [{"id": "c1", "clientId": "beg-mr-7-crm-web"}, {"id": "c2", "clientId": "beg-main-crm-web"}]
+        self.assertEqual(cleanup.select_clients_to_delete(clients, {"main"}), ["c1"])
+
     def test_client_of_existing_preview_is_kept(self):
         clients = [{"id": "c1", "clientId": "beg-main-crm"}, {"id": "c2", "clientId": "beg-mr-12-portal"}]
         self.assertEqual(cleanup.select_clients_to_delete(clients, {"main", "mr-12"}), [])
