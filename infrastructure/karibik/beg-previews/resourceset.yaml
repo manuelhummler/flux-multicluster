@@ -1,7 +1,8 @@
 # Preview-Umgebungen von beg-verwaltung (Doku 4j, Design docs/superpowers/specs/2026-11-25-beg-mr-previews-design.md).
 # Pro Input (offener MR bzw. main) entsteht eine Preview mit ID mr-<iid> bzw. main:
 #   Namespace beg-<id>, Hosts portal-<id>.hummler.com (Portal), crm-<id>.hummler.com (Jmix-CRM unter /api) und
-#   mitglieder-<id>.hummler.com (React-CRM), Clients beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web in Keycloak "beg".
+#   mitglieder-<id>.hummler.com (React-CRM) und grundstuecke-<id>.hummler.com (Grundstuecksverwaltung),
+#   Clients beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web / beg-<id>-property-web in Keycloak "beg".
 # Abbau: MR gemerged/geschlossen ODER "[no-preview]" im MR-Titel -> der Input rendert nichts mehr, der Operator
 # raeumt ab: erst die Kustomizations (die prunen Deployments und KeycloakOIDCClients -> Operator loescht den Client
 # in Keycloak), dann Namespace, Secrets, RBAC. Label "preview::pause" friert eine Preview nur ein (skip.labels).
@@ -211,6 +212,7 @@ spec:
             beg-preview/portal-url: "https://portal-<< $id >>.hummler.com"
             beg-preview/crm-url: "https://crm-<< $id >>.hummler.com/api/"
             beg-preview/crm-web-url: "https://mitglieder-<< $id >>.hummler.com"
+            beg-preview/property-url: "https://grundstuecke-<< $id >>.hummler.com"
         spec:
           interval: 10m
           retryInterval: 1m
@@ -239,6 +241,7 @@ spec:
               PORTAL_HOST: "portal-<< $id >>.hummler.com"
               CRM_HOST: "crm-<< $id >>.hummler.com"
               CRM_WEB_HOST: "mitglieder-<< $id >>.hummler.com"
+              PROPERTY_HOST: "grundstuecke-<< $id >>.hummler.com"
               # Uebergang: alte Branches (ein Host, vor feat/preview-hosts) – entfernen, wenn keiner mehr offen ist
               PREVIEW_HOST: "beg-<< $id >>.hummler.com"
         ---
@@ -266,6 +269,7 @@ spec:
               PORTAL_HOST: "portal-<< $id >>.hummler.com"
               CRM_HOST: "crm-<< $id >>.hummler.com"
               CRM_WEB_HOST: "mitglieder-<< $id >>.hummler.com"
+              PROPERTY_HOST: "grundstuecke-<< $id >>.hummler.com"
               # Uebergang: alte Branches (ein Host, vor feat/preview-hosts) – entfernen, wenn keiner mehr offen ist
               PREVIEW_HOST: "beg-<< $id >>.hummler.com"
         <<- end >>

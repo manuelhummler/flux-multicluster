@@ -90,11 +90,11 @@ spec:
       expression: request.userInfo.username.split(':')[3]
     - name: id
       expression: variables.sa.substring(4, size(variables.sa) - 9)
-    # Erlaubte Origins der Preview: portal-<id>, crm-<id>, mitglieder-<id> (React-CRM); beg-<id> nur fuer den Uebergang (alte Branches mit
+    # Erlaubte Origins der Preview: portal-<id>, crm-<id>, mitglieder-<id> (React-CRM), grundstuecke-<id> (Grundstuecksverwaltung); beg-<id> nur fuer den Uebergang (alte Branches mit
     # einem Host) – entfernen, wenn kein solcher MR mehr offen ist
     - name: origins
       expression: >-
-        ['portal-', 'crm-', 'mitglieder-', 'beg-'].map(p, 'https://' + p + variables.id + '.hummler.com')
+        ['portal-', 'crm-', 'mitglieder-', 'grundstuecke-', 'beg-'].map(p, 'https://' + p + variables.id + '.hummler.com')
     # spec.client ist im CRD Pflichtfeld
     - name: client
       expression: object.spec.client
@@ -113,9 +113,10 @@ spec:
     - expression: has(variables.client.enabled) && variables.client.enabled == true
       message: "Preview-Clients brauchen client.enabled: true (Operator-Default ist deaktiviert)"
     # -crm-web: oeffentlicher PKCE-Client des React-CRM (beg-verwaltung portal/apps/crm)
+    # -property-web: oeffentlicher PKCE-Client der Grundstuecksverwaltung (beg-verwaltung property-management)
     - expression: >-
-        object.metadata.name in ['crm', 'portal', 'crm-web'].map(c, 'beg-' + variables.id + '-' + c)
-      message: "Nur die Clients der eigenen Preview: beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web"
+        object.metadata.name in ['crm', 'portal', 'crm-web', 'property-web'].map(c, 'beg-' + variables.id + '-' + c)
+      message: "Nur die Clients der eigenen Preview: beg-<id>-crm / beg-<id>-portal / beg-<id>-crm-web / beg-<id>-property-web"
     - expression: >-
         !has(variables.client.redirectUris) ||
         variables.client.redirectUris.all(u, variables.origins.exists(o, u.startsWith(o + '/')))
@@ -159,10 +160,10 @@ spec:
         request.userInfo.username.startsWith('system:serviceaccount:beg-previews:beg-') &&
         request.userInfo.username.endsWith('-app')
   variables:
-    # Namespace beg-<id> -> erlaubte Hosts portal-<id>, crm-<id>, mitglieder-<id>; beg-<id> nur fuer den Uebergang (alte Branches)
+    # Namespace beg-<id> -> erlaubte Hosts portal-<id>, crm-<id>, mitglieder-<id>, grundstuecke-<id>; beg-<id> nur fuer den Uebergang (alte Branches)
     - name: hosts
       expression: >-
-        ['portal-', 'crm-', 'mitglieder-', 'beg-'].map(p, p + request.namespace.substring(4) + '.hummler.com')
+        ['portal-', 'crm-', 'mitglieder-', 'grundstuecke-', 'beg-'].map(p, p + request.namespace.substring(4) + '.hummler.com')
   validations:
     # Ohne Rules griffe ein defaultBackend fuer beliebige Hosts - fuer Previews nicht erlaubt
     - expression: "!has(object.spec.defaultBackend)"
@@ -172,7 +173,7 @@ spec:
          object.spec.rules.all(r, has(r.host) && r.host in variables.hosts)) &&
         (!has(object.spec.tls) ||
          object.spec.tls.all(t, !has(t.hosts) || t.hosts.all(h, h in variables.hosts)))
-      message: "Preview-Ingress nur fuer die eigenen Hosts portal-<id>/crm-<id>/mitglieder-<id>.hummler.com"
+      message: "Preview-Ingress nur fuer die eigenen Hosts portal-<id>/crm-<id>/mitglieder-<id>/grundstuecke-<id>.hummler.com"
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
