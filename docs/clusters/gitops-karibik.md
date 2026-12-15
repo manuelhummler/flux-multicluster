@@ -1585,8 +1585,11 @@ Zugang für Hoppler: API-Basis-URL `https://hindsight-hoppler.hummler.com` (REST
 das eigene Schema, kann dort aber beliebig viele Banks anlegen – eine Einschränkung auf eine einzelne Bank kennen
 weder API noch UI.
 
-**Umzug des bestehenden Gedächtnisses (einmalig, beim Umstellen):** Die Extension legt auch `manuel` in ein eigenes
-Schema; die Bank `hermes` lag bis dahin in `public`. Reihenfolge:
+**Umzug des bestehenden Gedächtnisses (einmalig, durchgeführt am 2026-12-15):** Die Extension legt auch `manuel` in ein
+eigenes Schema; die Bank `hermes` lag bis dahin in `public`. Ergebnis: 384 Fakten und Beobachtungen, 21 Dokumente,
+4 Mental Models und 7 Seiten stimmen mit `public` überein. `import-bank` berechnet Entitäten und Verknüpfungen neu
+(198 → 181 Entitäten, 2075 → 1779 Links) und übernimmt die Änderungshistorie der Beobachtungen nicht
+(`observation_history`, 101 Zeilen, liegen nur noch in `public`). Ablauf, falls er noch einmal gebraucht wird:
 
 ```bash
 # 1. Hermes anhalten, damit nichts in eine neue leere Bank schreibt (import-bank verlangt, dass die Zielbank fehlt).
