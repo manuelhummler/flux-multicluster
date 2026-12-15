@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Kimai auf karibik, Umzug von captain-kube: docs/clusters/gitops-karibik.md, Abschnitt 4j.
+# Database/User/Grant fuer kimai kommen aus base/apps/mariadb (Kustomization mariadb).
+resources:
+  - ../../base/apps/kimai
+patches:
+  - path: patch-hosts.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  - name: kimai-secret
+    namespace: kimai
+    envs:
+      - secret-encrypted.env

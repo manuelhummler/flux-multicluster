@@ -21,38 +21,6 @@ patches:
       metadata:
         name: backup
         namespace: mariadb
-  # kimai-Datenbank/User/Grant liegen im Namespace kimai, der erst in Phase 3 kommt.
-  # Diese drei Delete-Patches entfernen, sobald kimai nach karibik umzieht.
-  - target:
-      kind: Database
-      name: kimai
-    patch: |
-      $patch: delete
-      apiVersion: k8s.mariadb.com/v1alpha1
-      kind: Database
-      metadata:
-        name: kimai
-        namespace: kimai
-  - target:
-      kind: User
-      name: kimai
-    patch: |
-      $patch: delete
-      apiVersion: k8s.mariadb.com/v1alpha1
-      kind: User
-      metadata:
-        name: kimai
-        namespace: kimai
-  - target:
-      kind: Grant
-      name: kimai
-    patch: |
-      $patch: delete
-      apiVersion: k8s.mariadb.com/v1alpha1
-      kind: Grant
-      metadata:
-        name: kimai
-        namespace: kimai
 generatorOptions:
   disableNameSuffixHash: true
 secretGenerator:
