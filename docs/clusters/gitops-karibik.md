@@ -48,7 +48,7 @@ Cluster-Secrets.
 | **0** | Fundament: Secrets/SOPS, cert-manager, cluster-issuer, metrics-server, longhorn, Cilium-Adoption | **erledigt 2026-11-03** |
 | 1 | Datenschicht: CloudNative-PG (statt Zalando), MariaDB Galera; **kein MinIO** (Backups → DigitalOcean) | **erledigt 2026-11-03** (Daten ziehen pro App in Phase 2/3 um) |
 | 2 | Plattform/Auth: keycloak (**Operator statt Bitnami**, siehe 4c), oauth2-proxy, Monitoring-Stack (Grafana-OAuth) | **in Arbeit** – keycloak Test-Rollout erledigt 2026-11-08 (läuft parallel auf `auth.karibik.hummler.com`), oauth2-proxy/Monitoring offen |
-| 3 | Apps: **kimai umgezogen 2026-12-15** (siehe 4j, `time.hummler.com` + alte Hosts; captain-kube mit 0 Replikas als Rückfallebene), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
+| 3 | Apps: **kimai umgezogen 2026-12-15** (siehe 4j, `time.hummler.com` + `time.hopps.cloud`; captain-kube mit 0 Replikas als Rückfallebene), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
 | neu | **Hermes Agent** (KI-Harness) unter `hermes.hummler.com`: keine Migration, Neuinstallation nur auf karibik (siehe 4e) | **läuft seit 2026-11-08**; offen: **Backup der PVC**, Egress erweitern, OIDC |
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
 | neu | **GitLab Runner** (Gruppen-Runner `einfach-genossenschaft`, Kubernetes-Executor, `concurrent: 10`), siehe 4h | **vorbereitet 2026-11-25**; offen: Runner in GitLab anlegen, Token per sops eintragen, Push |
@@ -1857,6 +1857,8 @@ kubectl -n reposilite logs job/cleanup-test
 > - Die TLS-Secrets der alten Hosts (`kimai-app-tls`, `kimai-cloud-tls`, `kimai.kube.hummler.com-tls`, gültig bis
 >   2027-01-21) wurden einmalig von captain-kube nach karibik kopiert. Damit funktionieren die Hosts direkt
 >   nach dem DNS-Umzug, ohne auf HTTP-01 zu warten; cert-manager erneuert sie danach selbst.
+> - Hosts: Nach dem Cutover hat Manuel `time.hopps.app` und `kimai.kube.hummler.com` gestrichen (nicht mehr
+>   gebraucht, es gibt `time.hummler.com`). Auf karibik laufen nur `time.hummler.com` und `time.hopps.cloud`.
 > - Nach `flux resume` blieb das Deployment auf 0 (Helm erkennt die manuelle Skalierung nicht als Drift);
 >   von Hand wieder auf 1 skaliert.
 > - Beim Start meldet Kimai auf karibik `Allowed memory size of 134217728 bytes exhausted` beim Cache-Neuaufbau

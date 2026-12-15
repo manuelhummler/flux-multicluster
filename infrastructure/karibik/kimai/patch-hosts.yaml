@@ -2,9 +2,10 @@
 # TRUSTED_HOSTS-PostRenderer komplett (Listen werden beim Patch ersetzt, nicht gemischt).
 #
 # Haupt-Host auf karibik ist fest time.hummler.com (Manuel, 2026-12-15; *.hummler.com zeigt schon auf den
-# karibik-LB 2.31.111.21). Seit dem Cutover (2026-12-15) kommen die alten Hosts time.${DOMAIN_2},
-# time.${DOMAIN_3} und kimai.kube.hummler.com dazu. Ihre TLS-Secrets wurden einmalig von captain-kube
-# kopiert (gueltig bis 2027-01-21), cert-manager erneuert sie danach selbst per HTTP-01.
+# karibik-LB 2.31.111.21). Seit dem Cutover (2026-12-15) kommt der alte Host time.${DOMAIN_2} dazu; sein
+# TLS-Secret wurde einmalig von captain-kube kopiert (gueltig bis 2027-01-21), cert-manager erneuert es
+# danach selbst per HTTP-01. time.${DOMAIN_3} und kimai.kube.hummler.com wurden nicht uebernommen
+# (Manuel, 2026-12-15).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -29,25 +30,15 @@ spec:
                       - name: kimai2
                         env:
                           - name: TRUSTED_HOSTS
-                            value: localhost|time.hummler.com|time.${DOMAIN_2}|time.${DOMAIN_3}|kimai.kube.hummler.com
+                            value: localhost|time.hummler.com|time.${DOMAIN_2}
   values:
     ingress:
       hostname: time.hummler.com
       extraHosts:
         - name: time.${DOMAIN_2}
           path: /
-        - name: time.${DOMAIN_3}
-          path: /
-        - name: kimai.kube.hummler.com
-          path: /
       extraTls:
         # Secret-Namen wie auf captain-kube (Base), damit die kopierten Zertifikate passen
         - hosts:
             - time.${DOMAIN_2}
           secretName: kimai-app-tls
-        - hosts:
-            - time.${DOMAIN_3}
-          secretName: kimai-cloud-tls
-        - hosts:
-            - kimai.kube.hummler.com
-          secretName: kimai.kube.hummler.com-tls
