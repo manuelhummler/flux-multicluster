@@ -1428,26 +1428,28 @@ offene UI mit.
 | Datenbank | Rolle + Database `hindsight` im **CNPG-Cluster** (Phase 1), pgvector 0.8 ist im CNPG-Image; Chart-Postgres (`ankane/pgvector`) aus | Backup und Failover kommen gratis mit (Barman nach DigitalOcean). Haken: `vector` ist nicht „trusted“ – die Extension muss einmalig als Superuser angelegt werden, die `Database`-CRD des Operators 1.25 kennt `spec.extensions` noch nicht (ab 1.26). |
 | LLM für retain/reflect | Provider `chatgpt` („Sign in with ChatGPT“, OAuth-Token des ChatGPT-Abos gegen `api.openai.com/v1/responses`), Modell `gpt-6-luna`, `HINDSIGHT_API_LLM_REASONING_EFFORT=low` | Kein API-Key (das Abo hat keinen API-Zugang). Vorbehalt wie bei Hermes (4e „Vorbehalte Codex-OAuth“): laut OpenAI „nur für persönliche Entwicklungsnutzung“, Preview, und das 5-Stunden-Limit teilt sich Hindsight mit Hermes/Codex. Ist es erschöpft, verschiebt Hindsight retain um 30 min (kein Datenverlust). `openai-codex` (dieselbe `auth.json` wie Hermes) **nicht** – zwei Prozesse auf einem Refresh-Token ergeben `refresh_token_reused`. |
 | Embeddings / Reranker | lokal auf CPU, **mehrsprachig**: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dim) und `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | Die Chart-Defaults (`BAAI/bge-small-en-v1.5`, `hindsight-ai/hs-rerank-1`) sind englisch bzw. „acht Sprachen“ ohne Nennung von Deutsch. Die gewählten sind Hindsights eigenes Mehrsprachen-Beispiel (`docker/docker-compose/custom-models`). Download beim ersten Start von Hugging Face auf ein Cache-Volume. **Embedder später wechseln = `hindsight-admin reembed`** (Dimension allein reicht nicht). |
-| Zugriff auf die Daten-API | Nur im Cluster: Cilium lässt an Port 8888 nur den Hermes-Pod und die eigene Control Plane; **zusätzlich Bearer-Key** (`HINDSIGHT_API_TENANT_EXTENSION` = `ApiKeyTenantExtension`, Key in SOPS), den Hermes (`HINDSIGHT_API_KEY`) und die Control Plane (`HINDSIGHT_CP_DATAPLANE_API_KEY`) mitschicken. Kein Ingress auf `/v1` | Die API hat von Haus aus keine Authentifizierung – wer sie erreicht, liest und löscht das ganze Gedächtnis. Zwei unabhängige Hürden statt einer Netzwerkregel. |
+| Zugriff auf die Daten-API | Für Hermes und die eigene Control Plane **nur im Cluster**: Cilium lässt an Port 8888 den Hermes-Pod, die Control Planes und (seit 2026-12-15) Traefik – gedacht nur für Hopplers Route, technisch aber für jede Traefik-Route (siehe „Hoppler von außen“); **zusätzlich Bearer-Key** pro Benutzer (siehe „Mehrere Benutzer“), den Hermes (`HINDSIGHT_API_KEY`) und die Control Plane (`HINDSIGHT_CP_DATAPLANE_API_KEY`) mitschicken. Auf `hindsight.hummler.com` kein Ingress auf `/v1` | Die API hat von Haus aus keine Authentifizierung – wer sie erreicht, liest und löscht das ganze Gedächtnis. Zwei unabhängige Hürden statt einer Netzwerkregel. |
+| Mehrere Benutzer (2026-12-15) | `StaticKeysTenantExtension` statt `ApiKeyTenantExtension`: `HINDSIGHT_API_TENANT_USERS=manuel:<Key>,hoppler:<Key>`, jeder Key führt in ein eigenes Postgres-Schema `user_<name>`. Die Extension (zwei Python-Dateien, Tag `v1.2.1`) liegt im Repo und hängt als ConfigMap unter `/app/extensions` im API-Pod (`PYTHONPATH`) | Eine Bank ist nur ein Namensraum, keine Zugriffsgrenze; getrennt wird über das Schema. Die Extension ist nicht im Image und nicht auf PyPI, ein eigenes 9-GB-Image wäre unverhältnismäßig. Verworfen: zweite Instanz (2 GB RAM, zweites Release; wäre nötig für einen eigenen LLM-Zugang), nur eigene Bank mit gleichem Key (keine Grenze). `public` ist seitdem über keinen Key mehr erreichbar. |
+| Hoppler von außen (2026-12-15) | Eigener Host `hindsight-hoppler.hummler.com`: `/` → zweite Control Plane mit Hopplers Key und eigenem Access-Key; `/v1` und `/mcp` → Daten-API über eine Traefik-`IngressRoute`, die nur Anfragen mit `Authorization: Bearer <Hopplers Key>` durchlässt und den Header per Middleware fest auf Hopplers Key setzt; alles andere bekommt `418` (`noop@internal`) | Hoppler arbeitet außerhalb des Clusters. Über diese Route sieht die API ausschließlich Hopplers Key: Traefik prüft nur, ob einer der `Authorization`-Header passt, die API liest den ersten – deshalb überschreibt die Middleware `hindsight-hoppler-force-key` den Header. Ein Fehler in der Route führt zu „nichts kommt durch“. **Restrisiko:** Die Cilium-Regel `allow-ingress-to-api-from-traefik` öffnet Port 8888 für jede Traefik-Route, nicht nur für diese. Der Key von `manuel` (Hermes) bleibt von außen nur so lange unbrauchbar, wie kein anderes Traefik-Objekt im Cluster auf `hindsight-api` zeigt (`allowCrossNamespace` ist an; die Preview-ServiceAccounts `beg-<id>-app` dürfen Middlewares anlegen). Wer solche Objekte anlegen kann und zusätzlich den Key von `manuel` hat, käme von außen an dessen Schema. Weiterer Preis: Hopplers Key steht im Klartext in `IngressRoute` und `Middleware` im Cluster (nicht in Git) und ist damit auch über etcd und die Traefik-API/das Dashboard lesbar; der Vergleich in Traefik läuft nicht in konstanter Zeit – die API prüft den Key danach noch einmal. Verworfen: zweiter API-Pod nur mit Hopplers Key (2 GB RAM; wäre die Variante ohne das Restrisiko), Marker-Header plus eigene Unterklasse der Extension (eigener Code, offen wenn der Marker fehlt). retain/reflect von Hoppler laufen über dasselbe ChatGPT-Abo (geteiltes 5-Stunden-Limit). |
 | UI-Login | `HINDSIGHT_CP_ACCESS_KEY` (Zufallswert in SOPS), Ingress Traefik + Let's Encrypt nur für die Control Plane | oauth2-proxy gibt es auf karibik (noch) nicht; nach dem Keycloak-Cutover kann ein ForwardAuth davor (die UI selbst kennt kein OIDC). |
 | Storage | PVC `hindsight-api-model-cache` 5Gi, StorageClass `longhorn-cache` (1 Replik, keine Backup-Gruppe, kommt aus dem Hermes-Overlay), `helm.sh/resource-policy: keep`; trägt `/home/hindsight/.cache` (Modelle) und per subPath `/home/hindsight/.hindsight` (ChatGPT-Credentials) | Modelle sind reproduzierbar, der ChatGPT-Login in Minuten wiederholt – kein Backup nötig, aber `keep`, damit ein Helm-Uninstall den Login nicht mitnimmt. Die Memory-Daten selbst liegen in Postgres (gesichert). |
 | Pod Security | Namespace `restricted`; Chart-Werte (non-root UID 1000, drop ALL, kein Privilege-Escalation) plus `seccompProfile: RuntimeDefault`; Rootfs beschreibbar; API ohne SA-Token | Beide Images schreiben Caches ins Rootfs (Next.js, Python). |
 | Egress (API) | `postgres-cluster` (5432), Hugging Face (`huggingface.co`, `*.huggingface.co`, `hf.co`, `*.hf.co` bis drei Labels), OpenAI (`api.openai.com`, `auth.openai.com`, `chatgpt.com`), alle 443; Control Plane nur → API | Wie bei Hermes: eine Policy pro Ziel, Rezept 4e „Egress erweitern“. |
 | Hermes-Seite | Init-Container `install-extras`: `hermes plugins install hindsight --enable --yes-deps` (nur wenn fehlend), schreibt `/opt/data/hindsight/config.json` (0600) bei jedem Start, entfernt ein etwaiges Honcho-Plugin; HelmRelease `config.memory.provider: hindsight`, `config.plugins.enabled: [hindsight]`, Secret `hermes-hindsight` als `HINDSIGHT_API_KEY` | Git bleibt die Wahrheit (config.yaml wird bei jedem Start neu geschrieben). Plugin-Updates bewusst von Hand (`hermes plugins update hindsight`), damit nicht jeder Pod-Start den Stand wechselt. Hermes hängt **nicht** per `dependsOn` an Hindsight: ist die API weg, puffert das Plugin retain und liefert keinen Recall – Hermes antwortet trotzdem. |
-| Eine Bank | `bank_id: hermes` für alle Kanäle (Telegram, Dashboard, Cron) | Ein Nutzer, ein Gedächtnis. Mehrere Banks (z. B. pro Projekt) gingen über `bank_id_template` oder `.hindsight/config.toml` in vertrauten Repos. |
+| Eine Bank | `bank_id: hermes` für alle Kanäle (Telegram, Dashboard, Cron) | Ein Nutzer, ein Gedächtnis (seit 2026-12-15 im Schema `user_manuel`). Mehrere Banks (z. B. pro Projekt) gingen über `bank_id_template` oder `.hindsight/config.toml` in vertrauten Repos. |
 
 ### Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
 | [base/helm-repository/hindsight.yaml](../../infrastructure/base/helm-repository/hindsight.yaml) | OCI-HelmRepository (per Kustomize-`namespace` im Namespace `hindsight`) |
-| [base/apps/hindsight/](../../infrastructure/base/apps/hindsight/) | Namespace (PSS restricted), HelmRelease (`valuesFrom` für Passwort, API-Key, UI-Key), CiliumNetworkPolicies, default-deny + allow-acme |
-| [karibik/hindsight/](../../infrastructure/karibik/hindsight/) | Overlay + Secrets `hindsight-db` (CNPG-Datei), `hindsight-api-key`, `hindsight-cp` (SOPS) |
+| [base/apps/hindsight/](../../infrastructure/base/apps/hindsight/) | Namespace (PSS restricted), HelmRelease (`valuesFrom` für Passwort, Benutzerliste, Control-Plane-Key, UI-Key), CiliumNetworkPolicies, default-deny + allow-acme, `extensions/` mit der `StaticKeysTenantExtension` (ConfigMap `hindsight-extensions`) |
+| [karibik/hindsight/](../../infrastructure/karibik/hindsight/) | Overlay + Secrets `hindsight-db` (CNPG-Datei), `hindsight-api-key` (Key von `manuel`), `hindsight-cp`, `hindsight-tenants` (Benutzerliste, Secret-Manifest mit Values-Block), `hindsight-hoppler` (SOPS); `patch-hoppler-control-plane.yaml` (zweite Control Plane über `extraObjects`), `hoppler.yaml` (Ingress, IngressRoute, Cilium-Regel Traefik → API) |
 | [karibik/cloudnative-pg-cluster/](../../infrastructure/karibik/cloudnative-pg-cluster/) | Rolle `hindsight` (cluster.yaml), Database `hindsight` (database.yaml), Secret aus `secrets/hindsight-encrypted.env` |
 | [base/apps/hermes/helm-release.yaml](../../infrastructure/base/apps/hermes/helm-release.yaml) | `config.memory.provider`, `config.plugins.enabled`, `extraEnvFrom` `hermes-hindsight`, Plugin-Block in `install-extras` |
 | [base/apps/hermes/networkPolicy.yaml](../../infrastructure/base/apps/hermes/networkPolicy.yaml) | `allow-egress-to-hindsight` (Namespace `hindsight`, Label `app.kubernetes.io/component: api`, 8888) |
 | [karibik/hermes/kustomization.yaml](../../infrastructure/karibik/hermes/kustomization.yaml) | Secret `hermes-hindsight` aus `../hindsight/hindsight-api-key-encrypted.env` |
-| `configs/secret-encrypted.env` | neuer Key `HINDSIGHT_DOMAIN=hindsight.hummler.com` |
+| `configs/secret-encrypted.env` | `HINDSIGHT_DOMAIN=hindsight.hummler.com`, `HINDSIGHT_HOPPLER_DOMAIN=hindsight-hoppler.hummler.com`, `HINDSIGHT_HOPPLER_API_KEY` (für die Traefik-Regel) |
 | [clusters/karibik/infrastructure.yaml](../../clusters/karibik/infrastructure.yaml) | Kustomization `hindsight` (dependsOn longhorn, traefik, cluster-issuer, cloudnative-pg-cluster, hermes; Timeout 20m wegen 9-GB-Image) |
 
 Die drei Zufallswerte (DB-Passwort, API-Key, UI-Key) wurden beim Einrichten erzeugt und mit dem
@@ -1529,7 +1531,9 @@ Hermes markiert injizierte Erinnerungen im Chat mit 👁️ (`recall_indicator`)
 
 | Was | Wie |
 | --- | --- |
-| Chart-Update | Renovate bumpt `version` im HelmRelease; die Images hängen an der appVersion. API-Image ~9 GB: Rollout dauert. |
+| Chart-Update | Renovate bumpt `version` im HelmRelease; die Images hängen an der appVersion. API-Image ~9 GB: Rollout dauert. **Dabei die Extension prüfen:** die zwei Dateien unter `base/apps/hindsight/extensions/` mit dem neuen Tag im Hindsight-Repo vergleichen (`hindsight-extensions/static-keys-tenant/`), bei Änderungen übernehmen und `podAnnotations.hindsight-extensions/version` im HelmRelease mitziehen (sonst startet der Pod nicht neu). |
+| Benutzer hinzufügen | Key erzeugen (`openssl rand -hex 32`, nur ASCII, kein Komma), in `hindsight-tenants-encrypted.yaml` an die Liste hängen (`sops` im Verzeichnis `infrastructure/karibik` aufrufen, dort liegt `.sops.yaml`), Push, dann in dieser Reihenfolge anstoßen: `flux reconcile ks configs --with-source`, `flux reconcile ks hindsight`, `flux reconcile hr hindsight -n hindsight` (sonst bis zu 10 min Versatz). Das Schema `user_<name>` legt der API-Pod beim Start an (Migration über alle Benutzer der Liste). Zugriff von außen und eigene UI brauchen zusätzlich die Bausteine wie bei Hoppler (`hoppler.yaml`, Patch, Secret). |
+| Key rotieren | **Hoppler:** drei Stellen – `hindsight-tenants-encrypted.yaml`, `hindsight-hoppler-encrypted.env` (`HINDSIGHT_CP_DATAPLANE_API_KEY`), `configs/secret-encrypted.env` (`HINDSIGHT_HOPPLER_API_KEY`); danach die drei `flux reconcile`-Schritte wie bei „Benutzer hinzufügen“ (die Variablen aus `cluster-secrets` und die Benutzerliste kommen sonst zeitversetzt an – bis dahin `418` oder `401`, nie offen) und `kubectl -n hindsight rollout restart deploy/hindsight-hoppler-control-plane`. **Manuel:** zwei Stellen – `hindsight-api-key-encrypted.env` und `hindsight-tenants-encrypted.yaml`; danach Hermes neu starten und den Key in Claude Code (`~/.claude.json`) ersetzen. Der API-Pod startet über die Checksumme des Chart-Secrets von selbst neu. |
 | Plugin-Update | `kubectl -n hermes exec deploy/hermes -c hermes-agent -- sh -c 'cd /opt/data && hermes plugins update hindsight'`, dann Pod-Neustart. Der Init-Container installiert nur, wenn das Verzeichnis fehlt. |
 | Embedder wechseln | Env im HelmRelease ändern, Rollout, dann `kubectl -n hindsight exec deploy/hindsight-api -- hindsight-admin reembed`. Ohne reembed startet der Server bei anderer Dimension nicht. |
 | Bank exportieren | `hindsight-admin export-bank` / `import-bank` im API-Pod (Migration, zweite Instanz). |
@@ -1551,6 +1555,67 @@ Hermes markiert injizierte Erinnerungen im Chat mit 👁️ (`recall_indicator`)
   Pod ist an den Node des Volumes gebunden.
 - **Hermes: „Hindsight API … unreachable“** → Egress-Policy oder Service-Name; Test aus dem Hermes-Pod:
   `curl -s -o /dev/null -w '%{http_code}' http://hindsight-api.hindsight.svc.cluster.local:8888/health`.
+
+- **Von außen `418`** (`hindsight-hoppler.hummler.com/v1/…`) → der `Authorization`-Header stimmt nicht exakt mit
+  `Bearer <Hopplers Key>` überein (falscher Key, Key von `manuel`, kein Header). Gewollt: die Anfrage erreicht die
+  API nicht. Direkt nach einer Key-Rotation: `cluster-secrets` ist schon neu, die Route noch nicht (`flux reconcile`).
+- **Bank ist leer oder fehlt, obwohl sie in Postgres steht** → falsches Schema: jeder Key sieht nur `user_<name>`.
+  Was noch in `public` liegt, ist über keinen Key mehr erreichbar (`hindsight-admin export-bank --schema public`).
+- **API startet nicht, `ModuleNotFoundError: hindsight_ext_static_keys_tenant`** → ConfigMap `hindsight-extensions`
+  fehlt oder `PYTHONPATH`/Mount im HelmRelease stimmen nicht. **`ValueError` der Extension** beim Start → Liste
+  falsch geformt; die Meldung nennt den Index des Eintrags, nie den Key.
+- **HelmRelease scheitert mit `key "…" has no value`** → die Benutzerliste wurde über `valuesFrom` mit `targetPath`
+  eingebunden; Flux trennt dort am Komma (Helm-`--set`-Syntax). Deshalb ist `hindsight-tenants` ein Values-Block.
+- **`hindsight-api-key-encrypted.env` endet mit einem Wagenrücklauf (`\r`)**: Kustomize schneidet ihn ab (im Cluster
+  43 Zeichen), `sops -d | sed` nicht. Beim Kopieren des Keys in die Benutzerliste `tr -d '\r'` anhängen, sonst `401`.
+
+### Mehrere Benutzer – eigenes Schema pro Key (eingerichtet 2026-12-15)
+
+Entwurf und Plan: [Entwurf](../superpowers/specs/2026-12-11-hindsight-hoppler-tenant-design.md),
+[Plan](../superpowers/plans/2026-12-11-hindsight-hoppler-tenant.md).
+
+| Benutzer | Schema | Key liegt in | Wer ihn benutzt |
+| --- | --- | --- | --- |
+| `manuel` | `user_manuel` | `hindsight-api-key-encrypted.env`, `hindsight-tenants-encrypted.yaml` | Hermes-Plugin, Control Plane `hindsight.hummler.com`, Claude Code (Port-Forward) |
+| `hoppler` | `user_hoppler` | `hindsight-hoppler-encrypted.env`, `hindsight-tenants-encrypted.yaml`, `configs/secret-encrypted.env` | Hoppler von außen, Control Plane `hindsight-hoppler.hummler.com` |
+
+Zugang für Hoppler: API-Basis-URL `https://hindsight-hoppler.hummler.com` (REST unter `/v1/default/…`, MCP unter
+`/mcp/<bank_id>/`), Bearer-Key aus `sops -d infrastructure/karibik/hindsight/hindsight-hoppler-encrypted.env`
+(`HINDSIGHT_CP_DATAPLANE_API_KEY`); UI unter `/` mit `HINDSIGHT_CP_ACCESS_KEY` aus derselben Datei. Hoppler sieht nur
+das eigene Schema, kann dort aber beliebig viele Banks anlegen – eine Einschränkung auf eine einzelne Bank kennen
+weder API noch UI.
+
+**Umzug des bestehenden Gedächtnisses (einmalig, beim Umstellen):** Die Extension legt auch `manuel` in ein eigenes
+Schema; die Bank `hermes` lag bis dahin in `public`. Reihenfolge:
+
+```bash
+# 1. Hermes anhalten, damit nichts in eine neue leere Bank schreibt (import-bank verlangt, dass die Zielbank fehlt).
+#    Nur skalieren, NICHT die Flux-Kustomization hermes aussetzen: hindsight hat dependsOn hermes und wird erst
+#    angewendet, wenn hermes die neue Revision angewendet hat - sonst haengt der Rollout in Schritt 3.
+kubectl --context karibik -n hermes scale deploy/hermes --replicas=0
+# 2. warten, bis public.async_operations nichts Offenes mehr zeigt, Faktenzahl notieren, dann exportieren
+#    (Archiv auf dem Cache-Volume; ohne --include-history fehlen audit_log und llm_requests, das ist gewollt)
+kubectl --context karibik -n hindsight exec deploy/hindsight-api -- sh -c 'mkdir -p /home/hindsight/.cache/migration && hindsight-admin export-bank --bank hermes --output /home/hindsight/.cache/migration/hermes-public.zip'
+# 3. Aenderung ausrollen (Push), dann der Reihe nach anstossen
+flux --context karibik reconcile kustomization configs --with-source
+flux --context karibik reconcile kustomization hindsight
+#    Der API-Pod legt beim Start die Schemas user_manuel und user_hoppler an. Wird er nicht ready (Log: Migration
+#    scheitert), HIER abbrechen: Commit reverten, pushen, Hermes wieder hochskalieren - public ist unveraendert.
+# 4. pruefen, dass kein Hermes-Pod laeuft und die Bank hermes in user_manuel noch nicht existiert, dann importieren
+#    (Embeddings werden lokal neu berechnet, kein LLM noetig)
+kubectl --context karibik -n hindsight exec deploy/hindsight-api -- hindsight-admin import-bank --archive /home/hindsight/.cache/migration/hermes-public.zip --schema user_manuel
+# 5. Faktenzahl vergleichen (public.memory_units gegen user_manuel.memory_units), Hermes wieder starten
+kubectl --context karibik -n hermes scale deploy/hermes --replicas=1
+```
+
+**Import abgebrochen?** `import-bank` ist nicht atomar: die Bank wird zuerst angelegt, die Daten folgen in eigenen
+Transaktionen. Ein zweiter Versuch scheitert dann mit `Target bank 'hermes' already exists`. Die halbe Bank vorher
+in der UI `hindsight.hummler.com` löschen (sie zeigt jetzt `user_manuel`) und den Import wiederholen.
+
+Rückfall: Commit reverten und pushen – `ApiKeyTenantExtension` liest wieder `public`, das beim Umzug nicht verändert
+wird. Das gilt ohne Verlust nur, bis Hermes wieder läuft: Was danach gemerkt wird, liegt nur in `user_manuel` und wäre
+nach einem Revert für Hermes nicht mehr sichtbar (dann vorher `export-bank --schema user_manuel`). Die alten Daten
+in `public` und das Archiv bleiben vorerst liegen; aufräumen erst, wenn das neue Schema eine Weile läuft.
 
 ### Claude Code am selben Gedächtnis (ausprobiert 2026-11-27, Weg „Port-Forward“)
 

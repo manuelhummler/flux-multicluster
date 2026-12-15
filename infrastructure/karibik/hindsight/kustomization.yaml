@@ -4,6 +4,15 @@ kind: Kustomization
 namespace: hindsight
 resources:
   - ../../base/apps/hindsight
+  # Benutzerliste der Daten-API (Secret hindsight-tenants, SOPS): ein Key und ein eigenes Schema pro Benutzer.
+  # Als Secret-Manifest mit Values-Block, nicht als .env: das HelmRelease liest es ohne targetPath, weil Flux
+  # bei targetPath am Komma der Liste trennen wuerde.
+  - hindsight-tenants-encrypted.yaml
+  # Hoppler von aussen: Ingress (UI), IngressRoute (Daten-API nur mit Hopplers Key), Cilium-Regel
+  - hoppler.yaml
+patches:
+  # zweite Control Plane mit Hopplers Key (extraObjects im HelmRelease)
+  - path: patch-hoppler-control-plane.yaml
 generatorOptions:
   disableNameSuffixHash: true
 secretGenerator:
@@ -13,8 +22,9 @@ secretGenerator:
     type: kubernetes.io/basic-auth
     envs:
       - ../cloudnative-pg-cluster/secrets/hindsight-encrypted.env
-  # Bearer-Key der Daten-API; dieselbe Datei bindet das Hermes-Overlay als Secret hermes-hindsight ein
-  # (Umgebungsvariable HINDSIGHT_API_KEY fuer das Plugin).
+  # Bearer-Key des Benutzers "manuel"; dieselbe Datei bindet das Hermes-Overlay als Secret hermes-hindsight ein
+  # (Umgebungsvariable HINDSIGHT_API_KEY fuer das Plugin). Deshalb gehoert kein anderer Key in diese Datei:
+  # alles darin landet im Hermes-Pod.
   - name: hindsight-api-key
     envs:
       - hindsight-api-key-encrypted.env
@@ -22,3 +32,9 @@ secretGenerator:
   - name: hindsight-cp
     envs:
       - hindsight-cp-encrypted.env
+  # Hopplers Control Plane (eigene UI unter ${HINDSIGHT_HOPPLER_DOMAIN}): Hopplers Daten-API-Key und ein
+  # eigener UI-Login-Schluessel. Derselbe API-Key steht in hindsight-tenants-encrypted.yaml und als
+  # HINDSIGHT_HOPPLER_API_KEY in cluster-secrets (Traefik-Regel) - beim Rotieren alle drei aendern (Doku 4g).
+  - name: hindsight-hoppler
+    envs:
+      - hindsight-hoppler-encrypted.env

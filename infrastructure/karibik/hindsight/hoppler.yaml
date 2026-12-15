@@ -1,0 +1,100 @@
+# Zugang fuer den Benutzer "hoppler" von aussen (Doku 4g "Hoppler von aussen"), eigener Host
+# ${HINDSIGHT_HOPPLER_DOMAIN}:
+#   /            -> Hopplers Control Plane (patch-hoppler-control-plane.yaml), Login mit eigenem Access-Key
+#   /v1, /mcp    -> Daten-API, aber NUR mit Hopplers Key im Authorization-Header (Traefik-Filter unten)
+# Der bestehende Host ${HINDSIGHT_DOMAIN} bleibt reine UI; der Key von "manuel" (Hermes) funktioniert ueber
+# diesen Host nicht.
+
+# UI: gewoehnlicher Ingress. cert-manager stellt darueber auch das Zertifikat fuer die IngressRoute unten aus
+# (hindsight-hoppler-tls) - faellt dieser Ingress weg, wird das Zertifikat der API-Route nicht mehr erneuert.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hindsight-hoppler
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: ${HINDSIGHT_HOPPLER_DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hindsight-hoppler-control-plane
+                port:
+                  number: 3000
+  tls:
+    - secretName: hindsight-hoppler-tls
+      hosts:
+        - ${HINDSIGHT_HOPPLER_DOMAIN}
+---
+# Daten-API: Traefik laesst nur Anfragen durch, die den Header "Authorization: Bearer <Hopplers Key>" tragen
+# (ein Ingress kann nicht auf Header pruefen, daher IngressRoute). Alles andere an /v1 und /mcp faengt die
+# zweite Route ab (noop@internal antwortet mit 418) - sonst fiele es an die Control Plane durch.
+# Traefik prueft dabei nur, ob EINER der Authorization-Header passt; die API liest den ERSTEN. Wer Hopplers Key
+# hat, koennte also einen zweiten Header mit einem fremden Key voranstellen. Deshalb ueberschreibt die
+# Middleware unten den Header: die API sieht ueber diese Route ausschliesslich Hopplers Key.
+# Hopplers Key steht damit im Klartext in diesen beiden Objekten im Cluster (nicht in Git, kommt aus
+# cluster-secrets). Lesen kann ihn, wer IngressRoutes/Middlewares im Namespace hindsight lesen darf, wer an
+# etcd kommt, und wer die Traefik-API bzw. das Dashboard erreicht (die Regel wird dort angezeigt).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hindsight-hoppler-api
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`${HINDSIGHT_HOPPLER_DOMAIN}`) && (PathPrefix(`/v1`) || PathPrefix(`/mcp`)) && Header(`Authorization`, `Bearer ${HINDSIGHT_HOPPLER_API_KEY}`)
+      priority: 200
+      middlewares:
+        - name: hindsight-hoppler-force-key
+      services:
+        - name: hindsight-api
+          port: 8888
+    - kind: Rule
+      match: Host(`${HINDSIGHT_HOPPLER_DOMAIN}`) && (PathPrefix(`/v1`) || PathPrefix(`/mcp`))
+      priority: 100
+      services:
+        - name: noop@internal
+          kind: TraefikService
+  tls:
+    secretName: hindsight-hoppler-tls
+---
+# Setzt den Authorization-Header fest auf Hopplers Key (ersetzt alle mitgeschickten Werte), siehe oben.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hindsight-hoppler-force-key
+spec:
+  headers:
+    customRequestHeaders:
+      Authorization: "Bearer ${HINDSIGHT_HOPPLER_API_KEY}"
+---
+# Traefik -> Daten-API (8888). Der Filter auf Hopplers Key sitzt in der Traefik-Route oben, nicht hier:
+# Cilium oeffnet den Weg fuer jede Traefik-Route. Vorher kam Traefik gar nicht an die API. Der Key von "manuel"
+# bleibt von aussen nur so lange unbrauchbar, wie kein anderes Traefik-Objekt im Cluster auf den Service
+# hindsight-api zeigt (IngressRoute oder Middleware mit Service-Verweis, auch aus anderen Namespaces:
+# allowCrossNamespace ist an). Wer solche Objekte anlegen darf UND den Key von "manuel" hat, kaeme von aussen
+# an dessen Schema. Bewusst in Kauf genommen (Doku 4g); die strengere Variante waere ein eigener API-Pod, der
+# nur Hopplers Key kennt.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-to-api-from-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8888"

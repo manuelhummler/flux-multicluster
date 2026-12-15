@@ -483,7 +483,8 @@ spec:
 ---
 # hindsight: Langzeit-Memory des Hermes Agent (vectorize-io/hindsight) unter hindsight.hummler.com, siehe
 # docs/clusters/gitops-karibik.md 4g. Postgres aus cloudnative-pg-cluster (Rolle/DB hindsight), Secrets in
-# infrastructure/karibik/hindsight/*-encrypted.env. Hermes haengt NICHT davon ab (Plugin puffert bei Ausfall).
+# infrastructure/karibik/hindsight/*-encrypted.{env,yaml}. Hermes haengt NICHT davon ab (Plugin puffert bei Ausfall).
+# Zweiter Benutzer "hoppler" von aussen unter hindsight-hoppler.hummler.com (eigenes Schema, eigener Key).
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
