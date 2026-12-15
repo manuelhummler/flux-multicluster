@@ -1994,6 +1994,73 @@ Vorher: Nutzer informieren. Dauer: ca. 15–30 Minuten.
 
 ---
 
+## 4k. Vaultwarden – Umzug von captain-kube nach karibik (Phase 3, Design 2026-12-15)
+
+[Vaultwarden](https://github.com/dani-garcia/vaultwarden) ist der Passwort-Tresor (Bitwarden-kompatibel). Es hängt
+an nichts aus Phase 2: Login ist Vaultwarden-intern, kein Keycloak/SSO, kein oauth2-proxy. Ablauf wie Kimai (4j):
+erst Test-Rollout mit leerer DB, dann kurzes Wartungsfenster.
+
+### Ist-Stand auf captain-kube (erhoben 2026-12-15)
+
+| | captain-kube | karibik (Ziel) |
+| --- | --- | --- |
+| Chart / Image | `vaultwarden` 0.46.4 (guerzon), `vaultwarden/server:1.37.5-alpine`, `resourceType: Deployment`, `Recreate` | identisch (gleiche Base) |
+| Datenbank | Zalando `postgres-cluster` (PG 16.9), DB `vaultwarden`, 9,8 MB: 16 Nutzer, 31 Einträge, 2 Organisationen, 27 Geräte, 0 Attachments, 0 Sends, **keine 2FA-Einträge** | CNPG `postgres-cluster` (PG 17.4); DB und Rolle `vaultwarden` existieren seit Phase 1 (`cloudnative-pg-cluster/database.yaml`, gleiches Passwort wie auf captain-kube) |
+| Volume `/data` (5 Gi) | `rsa_key.pem` (signiert die Login-Tokens), `config.json` (Admin-Panel-Einstellungen, **überschreibt Env**), `icon_cache` (244 KB) | wird kopiert |
+| Volume `/files` (5 Gi) | leer (keine Attachments) | wird kopiert (leer) |
+| `config.json` | u. a. `domain: https://vault.kube.hummler.com`, SMTP ALL-INKL, `disable_icon_download: false`, `signups_allowed: false`, `invitations_allowed: true` | gleich, nur `domain` → `https://vault.hummler.com` |
+| Hosts | `vault.kube.hummler.com` (= `vault.${DOMAIN}`), `vault.hopps.cloud` | Haupt-Host `vault.hummler.com`; `vault.hopps.cloud` beim Cutover |
+| Secret | `vaultwarden-secret`: `secret-uri`, `ADMIN_TOKEN`, `smtp_username`, `smtp_password` | gleiche Werte, `secret-uri` zeigt auf `postgres-cluster-rw.cnpg-cluster:5432` |
+| Cilium | keine Policies im Namespace | default-deny + Allow-Regeln (nur karibik-Overlay) |
+
+### Entscheidungen
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Haupt-Host | fest **`vault.hummler.com`**, wie `time.hummler.com` bei Kimai. Gesetzt im karibik-Overlay (`patch-helm-release.yaml`: `domain`, `ingress.hostname`, `additionalHostnames: []`). | `*.hummler.com` zeigt schon auf karibik, das Zertifikat kommt im Test-Rollout. Base bleibt unverändert, damit captain-kube kein Helm-Upgrade (Recreate) bekommt. |
+| `domain` | Nach dem Cutover `https://vault.hummler.com`; dafür im kopierten `config.json` den Wert `domain` ändern. | `config.json` gewinnt gegen die Env-Variable. Da niemand WebAuthn/FIDO2-2FA nutzt (keine `twofactor`-Zeilen), hängt nichts an der alten Domain außer Links in Mails. |
+| Alte Hosts | Nur **`vault.hopps.cloud`** kommt beim Cutover als `additionalHostnames` dazu; `vault.kube.hummler.com` entfällt (Manuel, 2026-12-15). | Kaum Bitwarden-Clients im Einsatz; wer `vault.kube.hummler.com` eingetragen hat, stellt auf `vault.hummler.com` um. |
+| Zertifikat der alten Hosts | Erst DNS umstellen (eigene A-Records, Wildcards nicht anfassen), **dann** den Host-PR mergen. | Das Chart kennt nur ein `tlsSecret` für alle Hosts; cert-manager stellt dann ein Zertifikat mit allen Namen per HTTP-01 aus. Zeigt DNS noch auf captain-kube, scheitert das. Bis zur Ausstellung (ca. 1 Minute) liefern die alten Hosts ein Zertifikat-Fehler. |
+| Cilium-Policies | **nur im karibik-Overlay** (`karibik/vaultwarden/policies/`): default-deny, allow-acme, Traefik → 8080, → CNPG 5432, → SMTP `w01d5c3f.kasserver.com:465` (FQDN), → world 80/443 (Icon-Download). | Anders als bei Kimai nicht in der Base: auf captain-kube spricht Vaultwarden mit Zalando und hätte andere Regeln gebraucht; captain-kube soll bis zum Cutover unberührt bleiben. |
+| Datentransfer DB | `pg_dump -Fc` aus Zalando (`postgres-cluster-0`), auf karibik `DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION vaultwarden;` (ersetzt die Test-Tabellen), dann `pg_restore --no-owner --role=vaultwarden`. | 10 MB, PG 16 → 17 per logischem Dump unproblematisch. |
+| Datentransfer Volume | `tar` von `/data` und `/files` aus dem laufenden Pod auf captain-kube (Inhalt ist bis auf den Icon-Cache statisch), auf karibik per Hilfs-Pod (UID 1001, PSS restricted) in die PVC `vaultwarden-data`/`vaultwarden-files` entpacken, `domain` in `config.json` setzen. | Ohne `rsa_key.pem` wären alle Clients abgemeldet; ohne `config.json` fehlen SMTP- und Admin-Einstellungen. |
+| Backups | Vor dem Fenster lokal bei Manuel: `pg_dump` (custom + SQL), `tar` beider Volumes, Testdatenbank von karibik. | Passwort-Tresor. |
+| Alte Instanz | Nach dem Cutover `replicas: 0` im captain-kube-Overlay; Zalando-DB und PVCs bleiben bis Phase 4 (`keepPvc: true`). | Rückfallebene. |
+
+### Schritt 1 – Test-Rollout (Commit 1)
+
+| Datei | Inhalt |
+| --- | --- |
+| [karibik/vaultwarden/kustomization.yaml](../../infrastructure/karibik/vaultwarden/kustomization.yaml) | Overlay auf `../../base/apps/vaultwarden`, `policies`, Patch, Secret |
+| [karibik/vaultwarden/patch-helm-release.yaml](../../infrastructure/karibik/vaultwarden/patch-helm-release.yaml) | `domain`/`hostname` `vault.hummler.com`, keine Zusatz-Hosts |
+| [karibik/vaultwarden/policies/](../../infrastructure/karibik/vaultwarden/policies/) | CiliumNetworkPolicies (eigener Ordner mit `namespace: vaultwarden`) |
+| [karibik/vaultwarden/secret-encrypted.env](../../infrastructure/karibik/vaultwarden/secret-encrypted.env) | Werte von captain-kube, `secret-uri` auf CNPG umgeschrieben |
+| [clusters/karibik/infrastructure.yaml](../../clusters/karibik/infrastructure.yaml) | Kustomization `vaultwarden` (dependsOn longhorn, traefik, cluster-issuer, cloudnative-pg-cluster) |
+
+Prüfen: `flux --context karibik get ks vaultwarden`, Pod, Zertifikat, `https://vault.hummler.com` zeigt die Login-Seite
+(Vaultwarden legt das Schema in der leeren DB an). Nichts anlegen, wird überschrieben.
+
+### Schritt 2 – Wartungsfenster (ca. 15–30 Minuten)
+
+1. Backups lokal ziehen (siehe Entscheidungen), Zählwerte notieren (`users`, `ciphers`, `organizations`, `devices`).
+2. captain-kube: `flux suspend hr vaultwarden -n vaultwarden`, Deployment auf 0.
+3. Finalen `pg_dump -Fc` ziehen.
+4. karibik: Kustomization und HelmRelease suspenden, Deployment auf 0.
+5. DB-Restore wie oben, Zählwerte vergleichen.
+6. Volumes per Hilfs-Pod einspielen, `domain` in `config.json` auf `https://vault.hummler.com`.
+7. karibik resumen, Deployment auf 1 (Helm sieht die Handskalierung nicht als Drift). Login auf
+   `https://vault.hummler.com` mit einem bestehenden Konto (Manuel).
+8. DNS (Manuel): eigener A-Record `vault.hopps.cloud` → `2.31.111.21` (Wildcard `*.hopps.cloud` nicht anfassen).
+9. Commit 2: `vault.${DOMAIN_2}` als `additionalHostnames`, captain-kube-Overlay `replicas: 0`; danach HelmRelease auf
+   captain-kube resumen.
+
+### Rollback
+
+Bis Schritt 8: Vaultwarden auf captain-kube wieder auf 1, sonst nichts. Danach DNS zurück; auf karibik geänderte
+Einträge müssten per Dump zurückgespielt werden.
+
+---
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):
