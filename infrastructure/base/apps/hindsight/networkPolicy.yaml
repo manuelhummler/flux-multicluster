@@ -1,8 +1,9 @@
 # Cilium-Policies fuer Hindsight. Grundlage: default-deny aus base/ciliumNetworkPolicy (alles zu ausser DNS).
-# Beide Pods (api, control-plane) teilen den ServiceAccount "hindsight" des Charts; unterschieden wird
+# Alle Pods (api, control-plane, im Overlay ggf. weitere Control Planes) teilen den ServiceAccount "hindsight" des Charts; unterschieden wird
 # ueber das Chart-Label app.kubernetes.io/component. Rezept wie bei Hermes (Doku 4e "Egress erweitern").
 
-# Daten-API (8888): nur Hermes (Memory-Provider-Plugin) und die eigene Control Plane. Kein Ingress von aussen.
+# Daten-API (8888): Hermes (Memory-Provider-Plugin) und die Control Planes (Auswahl ueber das Komponenten-Label,
+# gilt auch fuer weitere Control Planes aus dem Overlay). Zugriff von aussen oeffnet, wenn ueberhaupt, das Overlay.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

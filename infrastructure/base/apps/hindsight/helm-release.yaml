@@ -2,7 +2,7 @@
 # Wissensgraph, Recall ueber Vektor-, Stichwort-, Graph- und Zeitsuche, Control-Plane-UI zum Durchsehen.
 # Siehe docs/clusters/gitops-karibik.md, Abschnitt 4g. Laeuft nur auf karibik.
 # Komponenten aus dem Chart: api (Deployment, Port 8888, interner Worker) und control-plane (Next.js,
-# Port 3000). Postgres kommt NICHT aus dem Chart, sondern aus dem CNPG-Cluster (Rolle/DB "hindsight").
+# Port 3000). Mehrere Benutzer mit je eigenem Schema ueber die StaticKeysTenantExtension (siehe unten). Postgres kommt NICHT aus dem Chart, sondern aus dem CNPG-Cluster (Rolle/DB "hindsight").
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -33,12 +33,14 @@ spec:
       name: hindsight-db
       valuesKey: password
       targetPath: postgresql.external.password
-    # Ein gemeinsamer Bearer-Key fuer die Daten-API (/v1): der Server prueft ihn, die Control Plane und
-    # Hermes (Secret hermes-hindsight im Namespace hermes, gleiche Datei) schicken ihn mit.
+    # Benutzerliste der Daten-API (HINDSIGHT_API_TENANT_USERS, "name:key,name:key"): jeder Key fuehrt in ein
+    # eigenes Schema user_<name>. Als Values-Block statt targetPath, weil Flux bei targetPath am Komma trennt
+    # (Helm --set-Syntax). Das Secret-Manifest liegt verschluesselt im Overlay.
     - kind: Secret
-      name: hindsight-api-key
-      valuesKey: HINDSIGHT_API_KEY
-      targetPath: api.secrets.HINDSIGHT_API_TENANT_API_KEY
+      name: hindsight-tenants
+      valuesKey: values.yaml
+    # Die bestehende Control Plane arbeitet mit dem Key von "manuel" (derselbe, den Hermes als Secret
+    # hermes-hindsight im Namespace hermes bekommt, gleiche Datei).
     - kind: Secret
       name: hindsight-api-key
       valuesKey: HINDSIGHT_API_KEY
@@ -89,6 +91,14 @@ spec:
         - name: model-cache
           mountPath: /home/hindsight/.hindsight
           subPath: hindsight-home
+        # StaticKeysTenantExtension aus der ConfigMap (siehe kustomization.yaml), gefunden ueber PYTHONPATH
+        - name: extensions
+          mountPath: /app/extensions/hindsight_ext_static_keys_tenant
+          readOnly: true
+      extraVolumes:
+        - name: extensions
+          configMap:
+            name: hindsight-extensions
       env:
         # LLM fuer retain/reflect (Fakten-Extraktion, Antwort-Synthese): "Sign in with ChatGPT" gegen
         # api.openai.com/v1/responses mit OAuth-Token des ChatGPT-Abos – kein API-Key, Login einmalig per
@@ -110,8 +120,15 @@ spec:
         HINDSIGHT_API_MODEL_INIT_TIMEOUT: "900"
         # Hugging Face klassisch ueber *.huggingface.co / *.hf.co statt Xet-Storage (Egress-Policy)
         HF_HUB_DISABLE_XET: "1"
-        # Daten-API nur mit Bearer-Key (Wert ueber valuesFrom in api.secrets)
-        HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
+        # Daten-API nur mit Bearer-Key, ein Key und ein eigenes Schema pro Benutzer (Liste ueber valuesFrom
+        # in api.secrets.HINDSIGHT_API_TENANT_USERS). Die Extension kommt aus der ConfigMap hindsight-extensions.
+        HINDSIGHT_API_TENANT_EXTENSION: hindsight_ext_static_keys_tenant:StaticKeysTenantExtension
+        PYTHONPATH: /app/extensions
+
+    # Stand der Extension-Dateien in der ConfigMap; beim Aktualisieren der Dateien mitziehen, damit der
+    # API-Pod neu startet (eine geaenderte ConfigMap allein loest keinen Rollout aus).
+    podAnnotations:
+      hindsight-extensions/version: "v1.2.1"
 
     worker:
       enabled: false
@@ -135,8 +152,9 @@ spec:
         database: hindsight
         username: hindsight
 
-    # Nur die Control-Plane-UI nach aussen (sie spricht die Daten-API intern an). Die API selbst (/v1)
-    # bewusst NICHT ueber den Ingress: Zugriff nur aus dem Cluster (Cilium) mit Bearer-Key.
+    # Ueber diesen Ingress geht nur die Control-Plane-UI nach aussen (sie spricht die Daten-API intern an).
+    # Die API selbst (/v1) bewusst NICHT ueber diesen Host. Ob und fuer wen sie darueber hinaus von aussen
+    # erreichbar ist, regelt das Cluster-Overlay (karibik: eigener Host fuer "hoppler", Doku 4g).
     ingress:
       enabled: true
       className: traefik

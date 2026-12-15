@@ -1,0 +1,25 @@
+# Benutzerliste der Hindsight-Daten-API als Helm-Values (HelmRelease hindsight, valuesFrom ohne targetPath).
+# Format der Liste: "name:key,name:key" - jeder Benutzer bekommt das Schema user_<name> (Doku 4g).
+# manuel = der Key aus hindsight-api-key-encrypted.env (Hermes, bestehende Control Plane),
+# hoppler = der Key aus hindsight-hoppler-encrypted.env und HINDSIGHT_HOPPLER_API_KEY in cluster-secrets.
+apiVersion: v1
+kind: Secret
+metadata:
+    name: hindsight-tenants
+stringData:
+    values.yaml: ENC[AES256_GCM,data:hHWB3mBm/jgGBV10T0m6ZxJylSZHaR0FKEPDMHPh6BDHAWq4TWcKdqqHNOUIGCXAmX80Kj7X2D/i0ePKwsoLP5Oc0BOUaG9CZ/HqKYEJmIUq2obWJb/sWyE2OilsiX2U8j0ICGq/8xVZj0rro5xagVWPJEMYYhJrVw4um7aA7oW4LyNu5OWEHXOLLDr0CEokUwXx45XvSe3CaxFTaGxH3aJS3ap0ERuRyji07ejo,iv:je3em7d3QD8hV43Ynbjq4MhBtQtG7AmzgbGe+gLi9vY=,tag:8p7uP9KTYBhbtWqmz2s5VA==,type:str]
+sops:
+    age:
+        - recipient: age1ffsgx4kzutechq3p20sxxc8x4p2zg8xvwmzj6dhercecec543dtsdq27ka
+          enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA0cDFmanFEUnRheG41eis5
+            NFZrK0xjekIrYUx4dGNLc3JEcmllRlQ5Nm5zCnJzc3ZoSG1Uay9hbXhTOFp3b01U
+            ZWxyOU5ja3BpaStDQUFUc05PVmNwa0UKLS0tIHptSU1HS2txWWx5YkF2ZlljMjdt
+            WEN3UFpScE91bU9WaUUwUWhwWnJZMmMKQKDL00pJBGBtnrarTVFc91NtNFLb6qcJ
+            rkyUPGkLN1AfxeJtCSvV0k5ESZxdF6HOhJRVHAHe1oiOMWv7gHTAsA==
+            -----END AGE ENCRYPTED FILE-----
+    lastmodified: "2026-12-15T14:30:56Z"
+    mac: ENC[AES256_GCM,data:7TF8jjeqyjzLaIclNFOKICiGhW0LAhB6yU0uta5tTmZ1KSAhkvs75uo/B1nXOHWXP5z9h+ouakLpl6GmZpX5Eb155R4QGMfhhdIbR8xTQWU7QZcRGqCzdDux1n6HhE2WB9P3hl7lxUQgUJ6fM0TZi6Vw6tTOTYzMUzIpLQ6MN30=,iv:w42ETbPcj+lmPRqEqL1zxSJmnNbD9CtE7yya81HJGLo=,tag:D7gORZyQ/1WhPuPZTW936w==,type:str]
+    encrypted_regex: ^(data|stringData)$
+    version: 3.10.2

@@ -9,3 +9,19 @@ resources:
   - ../../ciliumNetworkPolicy
   # HTTP-01-Solver von cert-manager muss hinter default-deny von Traefik erreichbar sein (8089)
   - ../../ciliumNetworkPolicy/allow-acme.yaml
+# StaticKeysTenantExtension (ein API-Key und ein eigenes Postgres-Schema pro Benutzer, Doku 4g "Mehrere
+# Benutzer"). Sie steckt nicht im Image und liegt nicht auf PyPI; die zwei Dateien kommen unveraendert aus
+# github.com/vectorize-io/hindsight, Tag v1.2.1 (Commit b5e6d3d2b2a841d0615e853c8a9f691cfb623874), Pfad
+# hindsight-extensions/static-keys-tenant/hindsight_ext_static_keys_tenant/. Der API-Pod bekommt sie als
+# Volume unter /app/extensions (PYTHONPATH). Bei einem Chart-Update gegen den neuen Tag vergleichen.
+configMapGenerator:
+  - name: hindsight-extensions
+    files:
+      - extensions/hindsight_ext_static_keys_tenant/__init__.py
+      - extensions/hindsight_ext_static_keys_tenant/extension.py
+    options:
+      # fester Name: das HelmRelease verweist in seinen Values darauf (Kustomize schreibt dort keinen Hash nach)
+      disableNameSuffixHash: true
+      annotations:
+        # Python-Quelltext mit "$" in Regex-Mustern: nicht durch die Flux-Variablenersetzung schicken
+        kustomize.toolkit.fluxcd.io/substitute: disabled
