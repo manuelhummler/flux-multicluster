@@ -682,3 +682,37 @@ spec:
     - name: keycloak-beg
   path: ./infrastructure/karibik/spikes
   prune: true
+---
+# kimai (Phase 3) – Umzug von captain-kube, siehe docs/clusters/gitops-karibik.md 4j.
+# Bewusst KEIN dependsOn mariadb: Database/User/Grant (Kustomization mariadb) liegen im Namespace kimai
+# und lesen kimai-secret, beides legt erst diese Kustomization an. Mit dependsOn verklemmten sich beide.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kimai
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: longhorn
+    - name: traefik
+    - name: cluster-issuer
+  path: ./infrastructure/karibik/kimai
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: kimai
+      namespace: kimai

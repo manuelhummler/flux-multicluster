@@ -48,7 +48,7 @@ Cluster-Secrets.
 | **0** | Fundament: Secrets/SOPS, cert-manager, cluster-issuer, metrics-server, longhorn, Cilium-Adoption | **erledigt 2026-11-03** |
 | 1 | Datenschicht: CloudNative-PG (statt Zalando), MariaDB Galera; **kein MinIO** (Backups → DigitalOcean) | **erledigt 2026-11-03** (Daten ziehen pro App in Phase 2/3 um) |
 | 2 | Plattform/Auth: keycloak (**Operator statt Bitnami**, siehe 4c), oauth2-proxy, Monitoring-Stack (Grafana-OAuth) | **in Arbeit** – keycloak Test-Rollout erledigt 2026-11-08 (läuft parallel auf `auth.karibik.hummler.com`), oauth2-proxy/Monitoring offen |
-| 3 | Apps: vaultwarden, kimai, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
+| 3 | Apps: **kimai** (Design 2026-12-07, siehe 4j – erste App, unabhängig von Phase 2), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
 | neu | **Hermes Agent** (KI-Harness) unter `hermes.hummler.com`: keine Migration, Neuinstallation nur auf karibik (siehe 4e) | **läuft seit 2026-11-08**; offen: **Backup der PVC**, Egress erweitern, OIDC |
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
 | neu | **GitLab Runner** (Gruppen-Runner `einfach-genossenschaft`, Kubernetes-Executor, `concurrent: 10`), siehe 4h | **vorbereitet 2026-11-25**; offen: Runner in GitLab anlegen, Token per sops eintragen, Push |
@@ -234,8 +234,8 @@ Deshalb startet karibik direkt mit **3 Galera-Pods auf 2 Nodes** (Overlay
 - Backup: nur `backup-digital-ocean`, Prefix **`karibik-mariadb`** (captain-kube nutzt
   `hopps-cloud-mariadb` – getrennte Prefixe, sonst löscht `maxRetention` fremde Backups).
   Das MinIO-Backup der Base wird per `$patch: delete` entfernt.
-- Die kimai-Objekte (`Database`/`User`/`Grant` im Namespace `kimai`) sind ebenfalls per Delete-Patch
-  ausgeblendet, bis kimai in Phase 3 umzieht – dann die drei Patches entfernen.
+- Die kimai-Objekte (`Database`/`User`/`Grant` im Namespace `kimai`) waren bis zum Kimai-Umzug per
+  Delete-Patch ausgeblendet; seit dem Test-Rollout (4j, Commit 1) sind sie aktiv.
 - Secret `mariadb-secret` enthält nur die DigitalOcean-Keys (übernommen aus captain-kube, neu
   verschlüsselt für `infrastructure/karibik/.sops.yaml`).
 
@@ -1842,6 +1842,137 @@ kubectl -n reposilite logs job/cleanup-test
 - **Cleanup-Job Pending**: podAffinity findet keinen laufenden Reposilite-Pod (z.B. während eines Rollouts).
 - **Rollout hängt**: RWO-Volume; deshalb `maxSurge: 0` (alter Pod geht zuerst).
 
+## 4j. Kimai – Umzug von captain-kube nach karibik (Phase 3, Design 2026-12-07)
+
+[Kimai](https://www.kimai.org/) ist die Zeiterfassung (20 Nutzer, ~2.500 Zeiteinträge, täglich in Benutzung,
+auch über die Kunden-Hosts `time.hopps.cloud` / `time.hopps.app`). Es ist die **erste App aus Phase 3** und
+hängt an nichts aus Phase 2: Login ist Kimai-intern (kein Keycloak), kein oauth2-proxy, kein Monitoring.
+Der Umzug kann deshalb vor dem Keycloak-Cutover stattfinden.
+
+### Ist-Stand auf captain-kube (erhoben 2026-12-07)
+
+| | captain-kube | karibik (Ziel) |
+| --- | --- | --- |
+| Chart / Image | `kimai2` 5.0.17 (robjuz), `kimai/kimai2:2.70.1` | identisch (gleiche Base) |
+| Datenbank | MariaDB Galera (Operator), DB `kimai`, 54 MB, 35 Tabellen, MariaDB 12.3 | MariaDB Galera läuft seit 2026-11-03, MariaDB 12.3; `Database`/`User`/`Grant` für kimai sind in der Base und im Overlay per Delete-Patch ausgeblendet |
+| Volume | Longhorn-PVC 4 Gi, **32 KB belegt** (nur leerer Ordner `fonts/`) | neue PVC, nichts zu kopieren |
+| Plugins, Mailer | keine; `mailer-url` ist `null` | kein SMTP-Egress nötig |
+| Hosts | `kimai.kube.hummler.com` (= `kimai.${DOMAIN}`), `time.hopps.cloud`, `time.hopps.app` | `kimai.karibik.hummler.com` als Haupt-Host, die drei alten Hosts kommen beim Cutover dazu |
+| Secret | `kimai-secret` (SOPS, Keys `app-secret`, `admin-password`, `mailer-url`, `database-url`, `mariadb-password`); `database-url` zeigt auf `mariadb-galera.mariadb:3306` | gleiche Werte, neu verschlüsselt; Service-Name ist auf karibik identisch |
+| Cilium | keine Policies im Namespace `kimai` | default-deny + Allow-Regeln (siehe Entscheidungen) |
+
+**Es zieht also nur die Datenbank um** (ein logischer Dump). Kein Volume-Umzug, keine Versionsmigration,
+kein Mail-Setup.
+
+### Ziele, Nicht-Ziele, Anti-Ziele
+
+- **Ziel:** Kimai läuft auf karibik mit allen Daten und unter allen bisherigen Hostnamen; captain-kube
+  bedient Kimai nicht mehr. Ausfall für die Nutzer: ein angekündigtes, kurzes Wartungsfenster.
+- **Ziel:** Vor dem Fenster ist der komplette Stack auf karibik (Traefik → Kimai → MariaDB, Zertifikat,
+  Policies) bereits einmal durchgetestet.
+- **Nicht-Ziel:** Kimai-Login auf Keycloak umstellen, Monitoring, Upgrade von Chart oder Image. Alles
+  bleibt wie es ist, nur der Cluster wechselt.
+- **Nicht-Ziel:** captain-kube aufräumen. Das passiert in Phase 4.
+- **Anti-Ziel:** Datenverlust – ein Zeiteintrag, der zwischen Dump und Umschaltung auf captain-kube landet,
+  wäre weg. Deshalb wird Kimai dort **vor** dem Dump gestoppt und danach nicht wieder gestartet.
+- **Anti-Ziel:** Die alte Datenbank auf captain-kube verlieren, bevor karibik sich bewährt hat
+  (Rückfallebene).
+
+### Entscheidungen (2026-12-07)
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Ablauf | **Vorbereiten, dann kurzes Fenster** (Muster wie Keycloak 4c): Commit 1 rollt Kimai auf karibik mit **leerer DB** unter `kimai.karibik.hummler.com` aus und wird getestet. Im Fenster: Kimai auf beiden Clustern stoppen, Dump, Restore (ersetzt die Test-Tabellen), karibik wieder hoch, Hosts ergänzen, DNS. | Alles Unbekannte (Policies, Ingress, Zertifikat, DB-Zugang) zeigt sich vor dem Fenster, nicht während Kimai für alle aus ist. Verworfen: *alles in einem Commit im Fenster* (ungeprüft), *Operator-Restore aus dem DigitalOcean-Backup* (stellt den ganzen Server wieder her, nicht eine DB), *Longhorn-Volume kopieren* (leer). |
+| Wartungsfenster | Kimai wird auf captain-kube **vor** dem Dump gestoppt und bleibt aus; Manuel zieht die DNS-Einträge direkt um. | Dort werden aktiv Zeiten gebucht; ein Parallelbetrieb mit zweitem Sync lohnt bei 54 MB nicht. |
+| Datentransfer | `mariadb-dump --single-transaction` im Pod `mariadb-galera-0` auf captain-kube → lokale Datei → `mariadb` im Pod `mariadb-galera-0` auf karibik (per `kubectl exec -i`). Der Dump enthält `DROP TABLE IF EXISTS` und ersetzt damit die Tabellen des Test-Rollouts. | 54 MB, gleiche MariaDB-Version auf beiden Seiten, Kontexte `captain-kube` und `karibik` sind lokal vorhanden. |
+| Cilium-Policies | **in der Base** (`base/apps/kimai/policies/networkPolicy.yaml`), wie bei hermes/hindsight/renovate: default-deny + allow-acme aus `base/ciliumNetworkPolicy`, Traefik → Kimai (8001), Kimai → MariaDB-Pods (SA `mariadb-galera`, Namespace `mariadb`, 3306). | Die Base gilt bis zum Cutover auch auf captain-kube. Geprüft am 2026-12-07: Traefik (Namespace `traefik`, SA `traefik`), MariaDB (SA `mariadb-galera`) und das Kimai-Pod-Label (`app.kubernetes.io/name: kimai2`, Port 8001) sind auf beiden Clustern gleich; der Namespace `mariadb` hat auf keinem Cluster eigene Ingress-Policies; CoreDNS trägt auf beiden `k8s-app: kube-dns`; im Access-Log auf captain-kube (23 h) sprechen nur Traefik und localhost den Pod an. Policies lösen keinen Pod-Neustart aus. Nach dem Push von Commit 1 wird Kimai auf captain-kube trotzdem sofort gegengeprüft. |
+| Secret | `kimai-secret` wird aus `infrastructure/captain-kube/kimai/secret-encrypted.env` entschlüsselt und mit `infrastructure/karibik/.sops.yaml` **neu verschlüsselt** (`sops -d … \| sops -e`). | Gleicher age-Recipient auf beiden Clustern, aber die Datei soll zum karibik-Regelwerk gehören (Manuel, 2026-12-07). Inhalt unverändert, `database-url` passt (gleicher Service-Name). |
+| DB-Verbindung | Weiterhin direkt `mariadb-galera.mariadb:3306`, nicht über MaxScale. | Wie auf captain-kube; keine Verhaltensänderung im Umzug. |
+| Hostnamen | Haupt-Host `kimai.${DOMAIN}` (= `kimai.karibik.hummler.com`). Beim Cutover kommen `time.hopps.cloud`, `time.hopps.app` (Base) und **`kimai.kube.hummler.com`** (karibik-Overlay, als Zusatz-Host) dazu. Die **Base bleibt unverändert** (auch `TRUSTED_HOSTS`); der Zusatz-Host kommt im karibik-Overlay über `patch-hosts.yaml`, das `ingress.extraHosts`/`extraTls` **und** den `TRUSTED_HOSTS`-PostRenderer komplett ersetzt. | Kunden nutzen `time.*`; `kimai.kube.hummler.com` bleibt, damit alte Lesezeichen weiter funktionieren (Manuel, 2026-12-07). Eine Änderung am HelmRelease der Base würde auf captain-kube ein Helm-Upgrade mit `updateStrategy: Recreate` auslösen – rund eine Minute Ausfall mitten im Betrieb (Reviewer-Hinweis). Commit 1 ändert die Base daher nur um die Policies. Vor dem DNS-Umzug stehen die alten Hosts **nicht** im karibik-Ingress: cert-manager könnte sie nicht ausstellen (HTTP-01 landet auf captain-kube) und würde gegen Let's-Encrypt-Limits anlaufen. |
+| Alte Instanz | Nach dem Cutover bleibt Kimai auf captain-kube **in Git**, aber mit `replicaCount: 0` (Patch im captain-kube-Overlay). Namespace, Secret und die `Database`/`User`/`Grant`-CRs bleiben stehen. | Der mariadb-operator hat `cleanupPolicy: Delete` als Default: wird die `Database`-CR gelöscht (z. B. durch Prune des Namespace `kimai`), **droppt der Operator die Datenbank**. Die alte DB ist die Rückfallebene bis Phase 4. |
+| Rollback | Bis zum DNS-Umzug: Kimai auf captain-kube wieder auf 1 skalieren, nichts sonst nötig. Nach dem DNS-Umzug: DNS zurück + skalieren; Einträge, die inzwischen auf karibik gemacht wurden, müssten per Dump zurückgespielt werden. | captain-kube wird im ganzen Ablauf nicht verändert, nur gestoppt. |
+
+### Aufbau
+
+| Datei | Inhalt |
+| --- | --- |
+| [base/apps/kimai/policies/](../../infrastructure/base/apps/kimai/policies/) | **neu:** CiliumNetworkPolicies Traefik → Kimai (8001), Kimai → MariaDB (3306), dazu default-deny und allow-acme aus `base/ciliumNetworkPolicy`. Eigener Unterordner mit `namespace: kimai`, damit die Base-Kustomization selbst kein `namespace:` braucht |
+| [base/apps/kimai/kustomization.yaml](../../infrastructure/base/apps/kimai/kustomization.yaml) | ergänzt um `policies` |
+| [karibik/kimai/kustomization.yaml](../../infrastructure/karibik/kimai/kustomization.yaml) | **neu:** Overlay auf `../../base/apps/kimai`, Secret `kimai-secret` aus `secret-encrypted.env`, Patch `patch-hosts.yaml` |
+| [karibik/kimai/secret-encrypted.env](../../infrastructure/karibik/kimai/secret-encrypted.env) | **neu:** Inhalt von captain-kube, mit karibik-Regel verschlüsselt |
+| [karibik/kimai/patch-hosts.yaml](../../infrastructure/karibik/kimai/patch-hosts.yaml) | **neu:** HelmRelease-Patch für `ingress.extraHosts`/`extraTls` und den `TRUSTED_HOSTS`-PostRenderer. Commit 1: leere Listen, `TRUSTED_HOSTS` nur `localhost\|kimai.${DOMAIN}`. Cutover: `time.hopps.cloud`, `time.hopps.app`, `kimai.kube.hummler.com` |
+| [karibik/mariadb/kustomization.yaml](../../infrastructure/karibik/mariadb/kustomization.yaml) | die drei Delete-Patches für `Database`/`User`/`Grant` kimai **entfernen** |
+| [clusters/karibik/infrastructure.yaml](../../clusters/karibik/infrastructure.yaml) | **neu:** Kustomization `kimai` (dependsOn `longhorn`, `traefik`, `cluster-issuer` – **bewusst nicht** `mariadb`, siehe unten; healthCheck HelmRelease `kimai`; SOPS; `substituteFrom cluster-secrets`) |
+| [captain-kube/kimai/](../../infrastructure/captain-kube/kimai/) | **nach dem Cutover:** Patch `replicaCount: 0` |
+| diese Datei | Phase-3-Tabelle, Abschnitt 4b (Hinweis auf die Delete-Patches streichen) |
+
+**Reihenfolge (Reviewer-Hinweis 2026-12-07):** Die `Database`/`User`/`Grant`-CRs liegen in der Kustomization
+`mariadb`, aber im Namespace `kimai`, den erst die Kustomization `kimai` anlegt; die `User`-CR liest zudem
+`mariadb-password` aus `kimai-secret` (ebenfalls aus `kimai`). Hätte `kimai` ein `dependsOn: mariadb`,
+verklemmte sich Commit 1: `mariadb` scheitert mit `namespaces "kimai" not found`, `kimai` wartet auf
+`mariadb`. Deshalb **kein** `dependsOn: mariadb` (wie auf captain-kube). Ablauf nach dem Push: `kimai`
+legt Namespace und Secret an, Kimai crashloopt kurz ohne DB; `mariadb` ist einige Minuten `Ready=False`,
+bis der nächste Retry die CRs anlegt; dann läuft alles. **Nicht** als Abkürzung `kimai-db.yaml` von
+`base/apps/mariadb` nach `base/apps/kimai` verschieben: auf captain-kube würde `mariadb` die `Database`-CR
+prunen und der Operator die produktive DB droppen (`cleanupPolicy: Delete`).
+
+Weitere Hinweise aus dem Review: `sops -e` aus stdin braucht `--filename-override`, damit die karibik-Regel
+aus `infrastructure/karibik/.sops.yaml` greift. Kein `namespace:` in die Base-Kustomization setzen, sonst
+rutscht die `HelmRepository kimai` aus `flux-system` heraus.
+
+### Schritt 1 – Test-Rollout auf karibik (Commit 1)
+
+1. Dateien wie unter „Aufbau“ anlegen; `patch-hosts.yaml` mit leeren Listen.
+2. Push. Prüfen: `flux --context karibik get kustomizations kimai mariadb`,
+   `kubectl --context karibik -n kimai get pods,ingress,certificate,database,user,grant`.
+3. Kimai legt beim ersten Start Schema und Admin (`${EMAIL}` / `admin-password`) in der leeren DB an.
+   Login über `https://kimai.karibik.hummler.com` testen; nichts konfigurieren, der Stand wird im
+   Cutover überschrieben.
+4. captain-kube gegenprüfen (die Base-Policies gelten dort jetzt auch): Login auf `time.hopps.cloud`,
+   `kubectl --context captain-kube -n kimai get cnp`, Hubble/Logs auf Drops.
+
+### Schritt 2 – Wartungsfenster (Cutover)
+
+Vorher: Nutzer informieren. Dauer: ca. 15–30 Minuten.
+
+1. **captain-kube stoppen:** `flux --context captain-kube suspend hr kimai -n kimai`, dann
+   `kubectl --context captain-kube -n kimai scale deploy kimai-kimai2 --replicas=0`. Ab jetzt keine
+   Buchungen mehr.
+2. **Dump:** im Pod `mariadb-galera-0` (Container `mariadb`) auf captain-kube
+   `mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --events kimai`
+   → lokale Datei `kimai-<datum>.sql`. Zeilen zählen und `SELECT COUNT(*)` auf `kimai2_timesheet`
+   notieren (Vergleichswert).
+3. **karibik stoppen:** `flux --context karibik suspend kustomization kimai`, HelmRelease suspenden,
+   `kubectl --context karibik -n kimai scale deploy kimai-kimai2 --replicas=0`.
+4. **Restore:** `kubectl --context karibik -n mariadb exec -i mariadb-galera-0 -c mariadb -- sh -c
+   'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" kimai' < kimai-<datum>.sql`. Danach Zählwerte
+   vergleichen (`kimai2_users` = 20, `kimai2_timesheet` wie in Schritt 2).
+5. **Commit 2 (Cutover):** `patch-hosts.yaml` auf die drei alten Hosts erweitern, pushen,
+   `flux --context karibik resume kustomization kimai` (+ HelmRelease). Kimai startet, führt
+   `kimai:install` aus (keine Migration, gleiche Version) und ist unter `kimai.karibik.hummler.com` mit
+   den echten Daten erreichbar: Login mit einem bestehenden Nutzer, letzte Einträge prüfen.
+6. **DNS (Manuel):** `kimai.kube.hummler.com`, `time.hopps.cloud`, `time.hopps.app` → karibik-LB
+   `2.31.111.21` („port-royal“; nicht `142.132.246.190`, das ist der Control-Plane-LB für Port 6443). cert-manager stellt die drei Zertifikate aus, sobald HTTP-01 auf karibik ankommt
+   (bei Backoff: betroffene `Certificate` im Namespace `kimai` löschen, ingress-shim legt sie neu an).
+7. Alle vier Hosts im Browser prüfen (Zertifikat, Login, Timer starten/stoppen).
+
+### Schritt 3 – Nacharbeiten
+
+- **Commit 3:** captain-kube-Overlay `replicaCount: 0`, HelmRelease dort wieder resumen (Flux setzt den
+  Stand aus Git, Deployment bleibt bei 0). Phase-3-Tabelle und 4b aktualisieren.
+- captain-kube **nicht** aus `clusters/captain-kube/infrastructure.yaml` entfernen (siehe Entscheidung
+  „Alte Instanz“). Aufräumen erst in Phase 4 mit dem ganzen Cluster.
+- Das Secret `kimai-secret` auf captain-kube und die lokale Dump-Datei nach bewährtem Betrieb löschen.
+
+### Dem Umsetzenden überlassen
+
+- Aufbau des Patches `patch-hosts.yaml` (Strategic-Merge auf `spec.values.ingress` und
+  `spec.postRenderers`; Listen werden dabei komplett ersetzt, also stets alle Hosts bzw. den ganzen
+  PostRenderer eintragen) inklusive Secret-Namen der TLS-Zertifikate und der `TRUSTED_HOSTS`-Regex.
+- Timeout/Interval der Kustomization (Vorschlag: wie die anderen Apps, 5m/10m).
+
+---
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):
@@ -1859,7 +1990,7 @@ Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a Ne
 - **Daten**: Longhorn-PVs, Postgres-/MariaDB-Inhalte, MinIO-Buckets müssen aktiv kopiert
   werden (DB-Dumps, `mc mirror`, Longhorn-Backups). Flux legt nur Manifeste an, keine Daten.
 - **DNS-Cutover**: App-Hostnames pro App vom captain-kube-Endpoint auf den karibik-LB
-  (`142.132.246.190` / „port-royal") umziehen – das ist der eigentliche „Umzug".
+  (`2.31.111.21` / „port-royal") umziehen – das ist der eigentliche „Umzug".
 
 ## Weiterführende Dokumentation
 

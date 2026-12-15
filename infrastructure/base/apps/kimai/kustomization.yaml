@@ -4,3 +4,4 @@ resources:
   - ../../helm-repository/kimai.yaml
   - helm-release.yaml
   - namespace.yaml
+  - policies
