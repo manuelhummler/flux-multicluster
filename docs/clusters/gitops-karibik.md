@@ -48,7 +48,7 @@ Cluster-Secrets.
 | **0** | Fundament: Secrets/SOPS, cert-manager, cluster-issuer, metrics-server, longhorn, Cilium-Adoption | **erledigt 2026-11-03** |
 | 1 | Datenschicht: CloudNative-PG (statt Zalando), MariaDB Galera; **kein MinIO** (Backups → DigitalOcean) | **erledigt 2026-11-03** (Daten ziehen pro App in Phase 2/3 um) |
 | 2 | Plattform/Auth: keycloak (**Operator statt Bitnami**, siehe 4c), oauth2-proxy, Monitoring-Stack (Grafana-OAuth) | **in Arbeit** – keycloak Test-Rollout erledigt 2026-11-08 (läuft parallel auf `auth.karibik.hummler.com`), oauth2-proxy/Monitoring offen |
-| 3 | Apps: **kimai umgezogen 2026-12-15** (siehe 4j, `time.hummler.com` + `time.hopps.cloud`; captain-kube mit 0 Replikas als Rückfallebene), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
+| 3 | Apps: **vaultwarden umgezogen 2026-12-15** (siehe 4k, `vault.hummler.com` + `vault.hopps.cloud`), **kimai umgezogen 2026-12-15** (siehe 4j, `time.hummler.com` + `time.hopps.cloud`; captain-kube mit 0 Replikas als Rückfallebene), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
 | neu | **Hermes Agent** (KI-Harness) unter `hermes.hummler.com`: keine Migration, Neuinstallation nur auf karibik (siehe 4e) | **läuft seit 2026-11-08**; offen: **Backup der PVC**, Egress erweitern, OIDC |
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
 | neu | **GitLab Runner** (Gruppen-Runner `einfach-genossenschaft`, Kubernetes-Executor, `concurrent: 10`), siehe 4h | **vorbereitet 2026-11-25**; offen: Runner in GitLab anlegen, Token per sops eintragen, Push |
@@ -1995,6 +1995,19 @@ Vorher: Nutzer informieren. Dauer: ca. 15–30 Minuten.
 ---
 
 ## 4k. Vaultwarden – Umzug von captain-kube nach karibik (Phase 3, Design 2026-12-15)
+
+> **Stand 2026-12-15: umgezogen.** Test-Rollout PR #216, Cutover am selben Abend, Ausfall ca. 5 Minuten. DB: alle
+> 29 Tabellen, 29 PK / 5 Unique / 34 FK, 48 Diesel-Migrationen, Zählwerte identisch (16 Nutzer, 31 Einträge,
+> 2 Organisationen, 27 Geräte, 4 Collections). Volume: `rsa_key.pem` byte-identisch, `config.json`-`domain` auf
+> `https://vault.hummler.com`. Lokale Sicherungen bei Manuel unter `~/Backups/vaultwarden-cutover-2026-12-15/`.
+> Abweichungen vom Plan:
+> - Der Zalando-Dump enthält Extensions (`pg_stat_statements`, `pg_stat_kcache`, `set_user`) und die Schemas
+>   `metric_helpers`/`user_management`. Die darf die Rolle `vaultwarden` nicht anlegen, daher per
+>   `pg_restore -l` nur die `public`-Objekte (TABLE, TABLE DATA, SEQUENCE …, CONSTRAINT, FK CONSTRAINT, INDEX,
+>   DEFAULT) in eine Liste gefiltert und mit `-L` eingespielt. `/tmp` ist im CNPG-Pod read-only, die Dateien
+>   lagen kurz unter `/run/vw-restore`.
+> - Die Volumes kamen per Hilfs-Pod (Image `vaultwarden/server`, UID 1001) in die PVCs.
+> - Log-Hinweis beim Start: `TRASH_AUTO_DELETE_DAYS` ungültig (aus den Chart-Defaults), Default greift.
 
 [Vaultwarden](https://github.com/dani-garcia/vaultwarden) ist der Passwort-Tresor (Bitwarden-kompatibel). Es hängt
 an nichts aus Phase 2: Login ist Vaultwarden-intern, kein Keycloak/SSO, kein oauth2-proxy. Ablauf wie Kimai (4j):
