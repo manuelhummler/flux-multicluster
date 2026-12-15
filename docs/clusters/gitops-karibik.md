@@ -2007,7 +2007,7 @@ erst Test-Rollout mit leerer DB, dann kurzes Wartungsfenster.
 | Volume `/data` (5 Gi) | `rsa_key.pem` (signiert die Login-Tokens), `config.json` (Admin-Panel-Einstellungen, **überschreibt Env**), `icon_cache` (244 KB) | wird kopiert |
 | Volume `/files` (5 Gi) | leer (keine Attachments) | wird kopiert (leer) |
 | `config.json` | u. a. `domain: https://vault.kube.hummler.com`, SMTP ALL-INKL, `disable_icon_download: false`, `signups_allowed: false`, `invitations_allowed: true` | gleich, nur `domain` → `https://vault.hummler.com` |
-| Hosts | `vault.kube.hummler.com` (= `vault.${DOMAIN}`), `vault.hopps.cloud` | Haupt-Host `vault.hummler.com`; alte Hosts beim Cutover |
+| Hosts | `vault.kube.hummler.com` (= `vault.${DOMAIN}`), `vault.hopps.cloud` | Haupt-Host `vault.hummler.com`; `vault.hopps.cloud` beim Cutover |
 | Secret | `vaultwarden-secret`: `secret-uri`, `ADMIN_TOKEN`, `smtp_username`, `smtp_password` | gleiche Werte, `secret-uri` zeigt auf `postgres-cluster-rw.cnpg-cluster:5432` |
 | Cilium | keine Policies im Namespace | default-deny + Allow-Regeln (nur karibik-Overlay) |
 
@@ -2017,7 +2017,7 @@ erst Test-Rollout mit leerer DB, dann kurzes Wartungsfenster.
 | ----- | ------------ | ---------- |
 | Haupt-Host | fest **`vault.hummler.com`**, wie `time.hummler.com` bei Kimai. Gesetzt im karibik-Overlay (`patch-helm-release.yaml`: `domain`, `ingress.hostname`, `additionalHostnames: []`). | `*.hummler.com` zeigt schon auf karibik, das Zertifikat kommt im Test-Rollout. Base bleibt unverändert, damit captain-kube kein Helm-Upgrade (Recreate) bekommt. |
 | `domain` | Nach dem Cutover `https://vault.hummler.com`; dafür im kopierten `config.json` den Wert `domain` ändern. | `config.json` gewinnt gegen die Env-Variable. Da niemand WebAuthn/FIDO2-2FA nutzt (keine `twofactor`-Zeilen), hängt nichts an der alten Domain außer Links in Mails. |
-| Alte Hosts | `vault.kube.hummler.com` und `vault.hopps.cloud` kommen beim Cutover als `additionalHostnames` dazu – **offen: welche Manuel behalten will.** | Bitwarden-Clients haben die Server-URL fest eingetragen. Ein gestrichener Host heißt: Clients auf diesem Host müssen umgestellt werden. |
+| Alte Hosts | Nur **`vault.hopps.cloud`** kommt beim Cutover als `additionalHostnames` dazu; `vault.kube.hummler.com` entfällt (Manuel, 2026-12-15). | Kaum Bitwarden-Clients im Einsatz; wer `vault.kube.hummler.com` eingetragen hat, stellt auf `vault.hummler.com` um. |
 | Zertifikat der alten Hosts | Erst DNS umstellen (eigene A-Records, Wildcards nicht anfassen), **dann** den Host-PR mergen. | Das Chart kennt nur ein `tlsSecret` für alle Hosts; cert-manager stellt dann ein Zertifikat mit allen Namen per HTTP-01 aus. Zeigt DNS noch auf captain-kube, scheitert das. Bis zur Ausstellung (ca. 1 Minute) liefern die alten Hosts ein Zertifikat-Fehler. |
 | Cilium-Policies | **nur im karibik-Overlay** (`karibik/vaultwarden/policies/`): default-deny, allow-acme, Traefik → 8080, → CNPG 5432, → SMTP `w01d5c3f.kasserver.com:465` (FQDN), → world 80/443 (Icon-Download). | Anders als bei Kimai nicht in der Base: auf captain-kube spricht Vaultwarden mit Zalando und hätte andere Regeln gebraucht; captain-kube soll bis zum Cutover unberührt bleiben. |
 | Datentransfer DB | `pg_dump -Fc` aus Zalando (`postgres-cluster-0`), auf karibik `DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION vaultwarden;` (ersetzt die Test-Tabellen), dann `pg_restore --no-owner --role=vaultwarden`. | 10 MB, PG 16 → 17 per logischem Dump unproblematisch. |
@@ -2048,8 +2048,8 @@ Prüfen: `flux --context karibik get ks vaultwarden`, Pod, Zertifikat, `https://
 6. Volumes per Hilfs-Pod einspielen, `domain` in `config.json` auf `https://vault.hummler.com`.
 7. karibik resumen, Deployment auf 1 (Helm sieht die Handskalierung nicht als Drift). Login auf
    `https://vault.hummler.com` mit einem bestehenden Konto (Manuel).
-8. DNS (Manuel): eigene A-Records der behaltenen alten Hosts → `2.31.111.21`.
-9. Commit 2: alte Hosts als `additionalHostnames`, captain-kube-Overlay `replicas: 0`; danach HelmRelease auf
+8. DNS (Manuel): eigener A-Record `vault.hopps.cloud` → `2.31.111.21` (Wildcard `*.hopps.cloud` nicht anfassen).
+9. Commit 2: `vault.${DOMAIN_2}` als `additionalHostnames`, captain-kube-Overlay `replicas: 0`; danach HelmRelease auf
    captain-kube resumen.
 
 ### Rollback

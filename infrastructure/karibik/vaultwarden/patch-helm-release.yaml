@@ -1,6 +1,6 @@
 # Vaultwarden auf karibik (Doku 4k). Haupt-Host fest vault.hummler.com (*.hummler.com zeigt schon auf den
-# karibik-LB 2.31.111.21). Test-Rollout: nur dieser Host, leere DB. Die alten Hosts vault.kube.hummler.com
-# und vault.${DOMAIN_2} kommen erst beim Cutover dazu.
+# karibik-LB 2.31.111.21). Test-Rollout: nur dieser Host, leere DB. vault.${DOMAIN_2} kommt erst beim
+# Cutover dazu; vault.kube.hummler.com entfaellt (Manuel, 2026-12-15).
 # Hinweis: nach dem Cutover gilt "domain" aus /data/config.json (Admin-Panel) vor diesem Wert; beim
 # Cutover wird es dort auf https://vault.hummler.com gesetzt.
 apiVersion: helm.toolkit.fluxcd.io/v2
