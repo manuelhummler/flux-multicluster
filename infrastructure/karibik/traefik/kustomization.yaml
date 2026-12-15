@@ -3,5 +3,6 @@ kind: Kustomization
 namespace: traefik
 resources:
   - ../../base/apps/traefik
+  - networkPolicy-minecraft.yaml
 patches:
   - path: patch-traefik.yaml

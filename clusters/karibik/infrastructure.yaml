@@ -750,3 +750,53 @@ spec:
       kind: HelmRelease
       name: vaultwarden
       namespace: vaultwarden
+---
+# minecraft (Phase 3) – Umzug von captain-kube, siehe docs/clusters/gitops-karibik.md 4l.
+# Erreichbar ueber einen TCP-Entrypoint von Traefik am LB port-royal (kein eigener LoadBalancer).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: minecraft
+  namespace: flux-system
+spec:
+  # Erster Start laedt Server, Libraries und Welt (mittelerde: Modpack) herunter
+  timeout: 15m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: longhorn
+    - name: traefik
+  path: ./infrastructure/karibik/minecraft
+  prune: true
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: minecraft
+      namespace: minecraft
+---
+# minecraft-mittelerde (Phase 3) – Umzug von captain-kube, siehe docs/clusters/gitops-karibik.md 4l.
+# Erreichbar ueber einen TCP-Entrypoint von Traefik am LB port-royal (kein eigener LoadBalancer).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: minecraft-mittelerde
+  namespace: flux-system
+spec:
+  # Erster Start laedt Server, Libraries und Welt (mittelerde: Modpack) herunter
+  timeout: 15m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: longhorn
+    - name: traefik
+  path: ./infrastructure/karibik/minecraft-mittelerde
+  prune: true
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: minecraft
+      namespace: minecraft-mittelerde

@@ -14,3 +14,18 @@ spec:
         load-balancer.hetzner.cloud/location: "fsn1"
         load-balancer.hetzner.cloud/name: "port-royal"
         load-balancer.hetzner.cloud/use-private-ip: "true"
+    # Minecraft (Doku gitops-karibik.md 4l): zwei TCP-Entrypoints auf demselben LB port-royal statt eines
+    # eigenen Hetzner-LB pro Server. Routing per IngressRouteTCP (HostSNI `*`) in den Minecraft-Namespaces.
+    ports:
+      minecraft:
+        port: 25565
+        exposedPort: 25565
+        protocol: TCP
+        expose:
+          default: true
+      mc-mittelerde:
+        port: 25566
+        exposedPort: 25566
+        protocol: TCP
+        expose:
+          default: true

@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Eigener Unterordner mit namespace: minecraft, damit die HelmRepository der Base in flux-system bleibt.
+namespace: minecraft
+resources:
+  - ingressRouteTCP.yaml
+  - networkPolicy.yaml
+  - ../../../base/ciliumNetworkPolicy

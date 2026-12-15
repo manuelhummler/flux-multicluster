@@ -2074,6 +2074,58 @@ Einträge müssten per Dump zurückgespielt werden.
 
 ---
 
+## 4l. Minecraft – Umzug beider Server von captain-kube nach karibik (Phase 3, Design 2026-12-15)
+
+Zwei Server aus dem Chart `itzg/minecraft` (5.4.1): **minecraft** (Vanilla, `version: LATEST`, Port 25565) und
+**minecraft-mittelerde** (Fabric 1.20.1 mit Homestead-Modpack, `image.tag: java21`, Port 25566). Keine
+Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Volume `/data` um.
+
+### Ist-Stand auf captain-kube (erhoben 2026-12-15)
+
+| | minecraft | minecraft-mittelerde |
+| --- | --- | --- |
+| Image | `itzg/minecraft-server:latest` | `itzg/minecraft-server:java21` |
+| `/data` (PVC 10 Gi) | 387 MB (Welt 64 MB, Rest Server-Jars/Libraries) | 2,8 GB (Welt 1,6 GB, Packs 470 MB, Mods 437 MB, Config 116 MB) |
+| Speicher (gemessen) | ca. 1,7 GiB | ca. 6 GiB (Heap 6144M) |
+| Letzter Login | 12.12.2026 | in den letzten ~40 Log-Tagen keiner gefunden |
+| Erreichbarkeit | `Service` `LoadBalancer` mit `externalIPs: 46.4.68.185`, Port 25565 | dito, Port 25566 (`SERVER_PORT=25566` auch im Container) |
+| `server.properties` | `white-list=false`, `enable-rcon=false`, `level-name=world` | dito |
+
+### Entscheidungen
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Erreichbarkeit | **Zwei TCP-Entrypoints in Traefik** (`minecraft` 25565, `mc-mittelerde` 25566) am bestehenden LB `port-royal`, Routing per `IngressRouteTCP` mit `HostSNI(*)` in den Minecraft-Namespaces. Im karibik-Overlay `serviceType: ClusterIP`, `externalIPs: []`. | Ein `Service` vom Typ `LoadBalancer` würde der hccm mit einem **eigenen Hetzner-LB** beantworten (Kosten, eigene IP). Über Traefik kommen beide Ports ohne Zusatzkosten auf `2.31.111.21`. Nachteil: Der Server sieht als Client-IP Traefik (IP-Bans wirken nicht); bei `white-list=false` und Online-Mode vertretbar. |
+| Traefik-Änderung | Neue `ports` im karibik-Overlay (`patch-traefik.yaml`) und eine karibik-eigene Policy `allow-ingress-from-world-to-traefik-minecraft` (25565/25566). | Die Base-Policy öffnet nur 8000/8443. Der DaemonSet rollt dabei einmal durch (kurz, je Node), der hccm ergänzt die beiden Ports am LB. |
+| Cilium | default-deny, Traefik → Pod (25565 bzw. 25566), Egress `world` 80/443 (Mojang-Login, Server-Jars, Downloads aus dem Space `paf-minecraft`). | Viele wechselnde Hosts, FQDN-Listen lohnen nicht. |
+| Base | unverändert | captain-kube bekommt kein Helm-Upgrade. |
+| Test-Rollout | Beide Server starten auf karibik mit neuer PVC; `downloadWorldUrl` lädt dabei den alten Weltstand aus dem Space. Test: im Client `2.31.111.21:25565` bzw. `:25566` verbinden. | Prüft Ports, LB, Policies und Downloads, bevor die echten Welten kopiert werden. |
+| Datentransfer | Im Fenster: Server auf captain-kube stoppen (`flux suspend`, `replicas 0`), dann per Hilfs-Pod `tar` von `/data` über den Mac (gleichzeitig lokales Backup) in die karibik-PVC (Server dort vorher auf 0). | 3,2 GB zusammen; die Übertragung über den Mac dauert je nach Upload einige Minuten, liefert aber das lokale Backup mit. |
+| DNS | **offen:** Unter welchem Namen verbinden sich die Spieler? Der Eintrag muss danach auf `2.31.111.21` zeigen (eigener A-Record, Wildcards `*.hopps.*`/`*.kube.hummler.com` nicht anfassen). | Über die Ingresses ist der Name nicht sichtbar. |
+| Mittelerde | **offen:** weiter betreiben oder (wie juno-care) ersatzlos entfernen? | Seit Wochen kein Login, braucht 6 GiB RAM auf karibik. |
+| Alte Instanz | Nach dem Cutover `replicaCount: 0` im captain-kube-Overlay, PVC bleibt bis Phase 4. | Rückfallebene. |
+
+### Aufbau (Test-Rollout)
+
+| Datei | Inhalt |
+| --- | --- |
+| [karibik/traefik/patch-traefik.yaml](../../infrastructure/karibik/traefik/patch-traefik.yaml) | `ports.minecraft` und `ports.mc-mittelerde` |
+| [karibik/traefik/networkPolicy-minecraft.yaml](../../infrastructure/karibik/traefik/networkPolicy-minecraft.yaml) | world/cluster → Traefik 25565/25566 |
+| [karibik/minecraft/](../../infrastructure/karibik/minecraft/), [karibik/minecraft-mittelerde/](../../infrastructure/karibik/minecraft-mittelerde/) | Overlay mit Patch `serviceType: ClusterIP`, Unterordner `policies/` (IngressRouteTCP, CiliumNetworkPolicies, default-deny) |
+| [clusters/karibik/infrastructure.yaml](../../clusters/karibik/infrastructure.yaml) | Kustomizations `minecraft`, `minecraft-mittelerde` (dependsOn longhorn, traefik; Timeout 15m für den ersten Download) |
+
+### Cutover (pro Server, ca. 10–20 Minuten)
+
+1. captain-kube: `flux suspend hr minecraft -n <ns>`, Deployment auf 0.
+2. karibik: Kustomization + HelmRelease suspenden, Deployment auf 0.
+3. Hilfs-Pod auf captain-kube (PVC `minecraft-datadir`) → `tar` nach `~/Backups/minecraft-cutover-<datum>/<ns>-data.tar`;
+   Hilfs-Pod auf karibik → `/data` leeren (außer `lost+found`), `tar` entpacken.
+4. karibik resumen, Deployment auf 1; Log auf `Done (…)! For help, type "help"` prüfen, im Client verbinden.
+5. DNS (Manuel) auf `2.31.111.21`.
+6. Commit: captain-kube-Overlay `replicaCount: 0`, HelmRelease dort resumen.
+
+---
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):

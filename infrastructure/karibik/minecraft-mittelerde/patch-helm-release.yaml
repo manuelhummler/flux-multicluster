@@ -1,0 +1,13 @@
+# Auf karibik kein eigener LoadBalancer: der hccm wuerde sonst fuer den Service einen neuen Hetzner-LB
+# anlegen. Der Server ist nur intern erreichbar, Traefik leitet Entrypoint mc-mittelerde (Port 25566 am LB
+# port-royal) per IngressRouteTCP weiter (Doku 4l).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: minecraft
+  namespace: minecraft-mittelerde
+spec:
+  values:
+    minecraftServer:
+      serviceType: ClusterIP
+      externalIPs: []

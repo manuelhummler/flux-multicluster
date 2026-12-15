@@ -1,0 +1,18 @@
+# Minecraft-Entrypoints (Doku 4l): Traefik nimmt 25565/25566 von aussen an. Nur auf karibik, die
+# Base-Policy allow-ingress-from-world-to-traefik oeffnet nur 8000/8443.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-world-to-traefik-minecraft
+spec:
+  endpointSelector:
+    matchLabels:
+      io.cilium.k8s.policy.serviceaccount: traefik
+  ingress:
+    - fromEntities:
+        - world
+        - cluster
+      toPorts:
+        - ports:
+            - port: "25565"
+            - port: "25566"
