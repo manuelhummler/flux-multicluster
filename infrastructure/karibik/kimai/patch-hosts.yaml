@@ -1,7 +1,8 @@
 # Hostnamen von Kimai auf karibik (Doku 4j "Hostnamen"). Ersetzt die Zusatz-Hosts der Base und den
 # TRUSTED_HOSTS-PostRenderer komplett (Listen werden beim Patch ersetzt, nicht gemischt).
 #
-# Test-Rollout (Commit 1): nur kimai.${DOMAIN} (= kimai.karibik.hummler.com). Die alten Hosts
+# Haupt-Host auf karibik ist fest time.hummler.com (Manuel, 2026-12-15; *.hummler.com zeigt schon auf den
+# karibik-LB 2.31.111.21). Test-Rollout (Commit 1): nur dieser Host. Die alten Hosts
 # time.${DOMAIN_2}, time.${DOMAIN_3} und kimai.kube.hummler.com kommen erst beim Cutover dazu, wenn ihr
 # DNS auf karibik zeigt (sonst scheitert HTTP-01 und cert-manager laeuft in Let's-Encrypt-Limits).
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -28,8 +29,9 @@ spec:
                       - name: kimai2
                         env:
                           - name: TRUSTED_HOSTS
-                            value: localhost|kimai.${DOMAIN}
+                            value: localhost|time.hummler.com
   values:
     ingress:
+      hostname: time.hummler.com
       extraHosts: []
       extraTls: []
