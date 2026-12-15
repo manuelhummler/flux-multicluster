@@ -1,0 +1,12 @@
+# Kimai laeuft seit dem Cutover 2026-12-15 auf karibik (docs/clusters/gitops-karibik.md 4j).
+# Hier bleibt alles stehen (Namespace, Secret, Database/User/Grant als Rueckfallebene bis Phase 4),
+# nur ohne laufenden Pod. NICHT aus clusters/captain-kube/infrastructure.yaml entfernen: ein Prune
+# der Database-CR liesse den mariadb-operator die alte DB droppen (cleanupPolicy: Delete).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kimai
+  namespace: kimai
+spec:
+  values:
+    replicaCount: 0
