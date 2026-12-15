@@ -144,7 +144,9 @@ spec:
         type: kubernetes.io/dockerconfigjson
         ---
         # Obergrenze einer Preview. Soll (Requests/Limits aus deployment/preview/app): ~1,2 CPU / 2,5 Gi angefordert,
-        # ~4,5 CPU / 4,7 Gi Limit; Recreate-Rollouts, also keine Doppelbelegung. Etwas Luft fuer cert-manager-Solver.
+        # ~4,5 CPU / 4,7 Gi Limit; Recreate-Rollouts, also keine Doppelbelegung.
+        # pods/services: 6 App-Workloads (backend, db, mail, portal, crm-web, property-web) plus je Host ein
+        # cert-manager-Solver (Pod + Service) fuer HTTP-01 bei 4 Hosts, dazu etwas Reserve.
         # Keine Services vom Typ LoadBalancer/NodePort (kostenpflichtiger Hetzner-LB bzw. offene Node-Ports).
         apiVersion: v1
         kind: ResourceQuota
@@ -157,8 +159,8 @@ spec:
             requests.memory: 4Gi
             limits.cpu: "6"
             limits.memory: 6Gi
-            pods: "10"
-            services: "6"
+            pods: "16"
+            services: "12"
             services.loadbalancers: "0"
             services.nodeports: "0"
             persistentvolumeclaims: "0"
