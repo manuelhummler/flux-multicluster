@@ -1,0 +1,9 @@
+# Zugang von provider-keycloak zur Instanz id (id.hummler.com). Alle Ressourcen in diesem Namespace verweisen darauf.
+apiVersion: keycloak.m.crossplane.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: keycloak-id
+spec:
+  credentialsSecretRef:
+    name: keycloak-id-credentials
+    key: credentials

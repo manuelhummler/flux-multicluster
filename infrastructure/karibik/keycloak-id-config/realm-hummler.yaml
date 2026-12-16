@@ -1,0 +1,25 @@
+# Realm "hummler" - Issuer https://id.hummler.com/realms/hummler. Clients, Gruppen, Identity-Provider (z. B. GitHub)
+# kommen spaeter als eigene Ressourcen dazu und verweisen per realmIdRef auf diese Ressource.
+# managementPolicies ohne Delete: Entfernen aus dem Repo loest nur die Verwaltung, der Realm bleibt in Keycloak.
+apiVersion: realm.keycloak.m.crossplane.io/v1alpha2
+kind: Realm
+metadata:
+  name: hummler
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    realm: hummler
+    enabled: true
+    displayName: Hummler
+    loginWithEmailAllowed: true
+    registrationAllowed: false
+    # kein SMTP konfiguriert
+    resetPasswordAllowed: false
+    sslRequired: external
+    securityDefenses:
+      bruteForceDetection:
+        maxLoginFailures: 10
+        failureResetTimeSeconds: 43200

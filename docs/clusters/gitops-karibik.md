@@ -2148,6 +2148,37 @@ Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Vol
 
 ---
 
+## 4m. Keycloak `id.hummler.com` mit Crossplane (eingerichtet 2026-12-16)
+
+Neues Keycloak statt Migration des alten (`auth.kube.hummler.com` auf captain-kube bleibt, bis dtrack,
+oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossplane-design.md](../superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md).
+
+| Flux-Kustomization | Pfad | Inhalt |
+| --- | --- | --- |
+| `crossplane` | `infrastructure/karibik/crossplane` (Base `base/apps/crossplane`) | Crossplane-Core 2.x, Namespace `crossplane-system` |
+| `crossplane-providers` | `infrastructure/karibik/crossplane-providers` | `Provider` provider-keycloak 3.x + `DeploymentRuntimeConfig`, Egress zu Keycloak |
+| `keycloak-id` | `infrastructure/karibik/keycloak-id` | `Keycloak`-CR `id`, Ingress `id.hummler.com`, DB `keycloak-id`, Secret `id-admin` |
+| `keycloak-id-config` | `infrastructure/karibik/keycloak-id-config` | `ProviderConfig` `keycloak-id`, Realm `hummler`, Admin-User `hummli` |
+
+- **Zugang von Crossplane:** Service-Account-Client `crossplane` im master-Realm (`bootstrapAdmin.service`,
+  Secret `id-admin`); derselbe Wert als JSON in `keycloak-id-config/provider-secret-encrypted.yaml`, URL intern
+  `http://id-service.keycloak:8080`.
+- **Admin-Login:** `https://id.hummler.com/admin/`, User `hummli`. Initialpasswort lesen mit
+  `sops --config infrastructure/karibik/.sops.yaml -d infrastructure/karibik/keycloak-id-config/admin-user-secrets-encrypted.yaml`,
+  beim ersten Login wird ein neues verlangt. Crossplane setzt das Passwort nur beim Anlegen.
+- **Weitere Objekte ergänzen** (Client, Gruppe, Rolle, Identity-Provider): Ressource aus
+  `*.keycloak.m.crossplane.io` in `keycloak-id-config`, `providerConfigRef: {kind: ProviderConfig, name: keycloak-id}`,
+  Realm per `realmIdRef: {name: hummler}`. Schema: `kubectl explain <ressource>.<gruppe>.spec.forProvider --recursive`.
+  Vorher `kubectl apply --dry-run=server` gegen karibik.
+- **Nur verwaltete Objekte:** Crossplane ändert nur, wofür es eine Ressource gibt. Was in der Konsole angelegt
+  wird (z. B. weitere User), bleibt unangetastet; Änderungen an verwalteten Objekten setzt der Provider zurück.
+- **Löschschutz:** Realm und Admin-User mit `managementPolicies` ohne `Delete` – Entfernen aus dem Repo löst nur
+  die Verwaltung. Rollen-Zuweisung `Roles` mit `exhaustive: false`.
+- **Status:** `kubectl -n keycloak-id-config get managed` (Spalten SYNCED/READY); Fehler in den Conditions der
+  Ressource oder im Log des Provider-Pods in `crossplane-system`.
+- **Temporäre Admins:** Der Operator legt beim ersten Start zusätzlich den User `temp-admin` an (Log
+  „Created temporary admin user“); nach erfolgreichem Login als `hummli` in der Konsole löschen.
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):

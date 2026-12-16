@@ -700,6 +700,38 @@ spec:
       kind: Provider
       current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True') && status.conditions.exists(c, c.type == 'Installed' && c.status == 'True')
 ---
+# keycloak-id-config – Inhalt des Keycloak "id" als Crossplane-Ressourcen (Realm hummler, Admin-User hummli),
+# Namespace keycloak-id-config. Ressourcen ohne Delete-Policy: Entfernen aus dem Repo loescht nichts in Keycloak.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: keycloak-id-config
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: crossplane-providers
+    - name: keycloak-id
+  path: ./infrastructure/karibik/keycloak-id-config
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  healthChecks:
+    - apiVersion: realm.keycloak.m.crossplane.io/v1alpha2
+      kind: Realm
+      name: hummler
+      namespace: keycloak-id-config
+    - apiVersion: user.keycloak.m.crossplane.io/v1alpha2
+      kind: User
+      name: hummli
+      namespace: keycloak-id-config
+---
 # beg-previews: Preview-Umgebungen pro MR (+ main) fuer gitlab.com einfach-genossenschaft/beg-verwaltung per
 # Flux Operator ResourceSet, Doku 4j. App-Vorlage im App-Repo unter deployment/preview/. postBuild: nur
 # PREVIEW_CLIENT_SECRET_SEED aus cluster-secrets (Templates des ResourceSet nutzen << >>, nicht ${}).

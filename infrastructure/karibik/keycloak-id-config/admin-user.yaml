@@ -1,0 +1,59 @@
+# Manuels Admin-User im master-Realm (Admin ueber alle Realms, Konsole https://id.hummler.com/admin/).
+# Einziger deklarativ verwalteter User; alle anderen User werden in der Konsole gepflegt.
+# managementPolicies ohne Delete: Entfernen aus dem Repo loescht den User nie.
+
+# Eingebaute Realm-Rolle "admin" des master-Realms - nur lesen. Der Provider findet sie ueber realm + Name.
+apiVersion: role.keycloak.m.crossplane.io/v1alpha1
+kind: Role
+metadata:
+  name: master-admin
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  managementPolicies: ["Observe"]
+  forProvider:
+    realmId: master
+    name: admin
+---
+apiVersion: user.keycloak.m.crossplane.io/v1alpha2
+kind: User
+metadata:
+  name: hummli
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    realmId: master
+    username: hummli
+    email: manuel.hummler@gmail.com
+    emailVerified: true
+    firstName: Manuel
+    lastName: Hummler
+    enabled: true
+    # Nur beim Anlegen gesetzt; temporary = Passwortwechsel beim ersten Login
+    initialPassword:
+      temporary: true
+      valueSecretRef:
+        name: hummli-initial-password
+        key: password
+---
+# Rolle admin fuer hummli. exhaustive: false - sonst entfernte der Provider default-roles-master und
+# alles, was in der Konsole zusaetzlich vergeben wird.
+apiVersion: user.keycloak.m.crossplane.io/v1alpha1
+kind: Roles
+metadata:
+  name: hummli-roles
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmId: master
+    userIdRef:
+      name: hummli
+    roleIdsRefs:
+      - name: master-admin
+    exhaustive: false
