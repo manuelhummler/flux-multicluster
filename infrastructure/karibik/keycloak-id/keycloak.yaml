@@ -1,0 +1,68 @@
+# Keycloak-Instanz "id" unter id.hummler.com (Neuaufbau 2026-12-16, keine Migration aus captain-kube).
+# Inhalt (Realms, Clients, User) verwaltet Crossplane aus infrastructure/karibik/keycloak-id-config, siehe
+# docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md. Muster: Instanz beg.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: id
+spec:
+  # 1 Instanz; ab dem 3. Node auf 2 (Cluster-Cache per JDBC-Ping, Policy fuer 7800/57800 liegt in karibik/keycloak)
+  instances: 1
+  db:
+    vendor: postgres
+    host: postgres-cluster-rw.cnpg-cluster
+    port: 5432
+    database: keycloak-id
+    usernameSecret:
+      name: keycloak-id-db
+      key: username
+    passwordSecret:
+      name: keycloak-id-db
+      key: password
+  # TLS endet bei Traefik (ingress.yaml), Keycloak spricht intern HTTP
+  http:
+    httpEnabled: true
+  proxy:
+    headers: xforwarded
+  hostname:
+    # strict (Default): Issuer immer https://id.hummler.com/realms/<realm>, auch bei Zugriff ueber den Service
+    hostname: https://id.hummler.com
+  # Service-Account-Client "crossplane" im master-Realm (Secret id-admin): Zugang fuer Operator und Crossplane.
+  # Einen Bootstrap-Admin-User gibt es nicht, den Admin legt Crossplane an.
+  bootstrapAdmin:
+    service:
+      secret: id-admin
+  ingress:
+    enabled: false
+  # Cilium-Policies des Namespace (karibik/keycloak/networkPolicy.yaml) statt Operator-NetworkPolicy
+  networkPolicy:
+    enabled: false
+  additionalOptions:
+    - name: metrics-enabled
+      value: "true"
+  serviceMonitor:
+    enabled: true
+  # Keycloak 26 nimmt 70 % des Memory-Limits als Heap
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  update:
+    strategy: RecreateOnImageChange
+  # Namespace keycloak erzwingt PSS restricted (siehe karibik/keycloak-beg/keycloak.yaml)
+  unsupported:
+    podTemplate:
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL

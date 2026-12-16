@@ -384,18 +384,34 @@ spec:
       name: keycloak-operator
       namespace: keycloak
 ---
-# keycloak (Phase 2) – Keycloak-CR, Ingress, Cilium-Policies, DB-Secret (CNPG-Rolle keycloak)
-#
-# Test-Rollout 2026-11-08: Dump von captain-kube (Keycloak 26.3.1) in CNPG restored, danach aktiviert.
-# Beim Cutover folgt der finale Sync mit Schema-Reset (docs/clusters/gitops-karibik.md, Phase 2,
-# Schritt B) – dafuer wird hier NICHT wieder suspendiert, sondern per `flux suspend` + CR-Patch.
+# keycloak – Namespace-weite Cilium-Policies (inkl. allow-acme) fuer alle Keycloak-Instanzen im Namespace keycloak.
+# Die fruehere Instanz "keycloak" (Test-Kopie des alten Keycloak, auth.karibik.hummler.com) ist am 2026-12-16
+# entfallen: Neuaufbau als Instanz "id" (Kustomization keycloak-id). keycloak-beg und keycloak-id haengen hiervon ab.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: keycloak
   namespace: flux-system
 spec:
-  suspend: false
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: keycloak-operator
+  path: ./infrastructure/karibik/keycloak
+  prune: true
+---
+# keycloak-id – Keycloak-Instanz "id" unter id.hummler.com (Neuaufbau, keine Migration), DB keycloak-id in CNPG.
+# Inhalt (Realm hummler, Admin-User) per Crossplane in keycloak-id-config, siehe
+# docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: keycloak-id
+  namespace: flux-system
+spec:
   timeout: 10m0s
   interval: 10m0s
   sourceRef:
@@ -406,20 +422,18 @@ spec:
     - name: cloudnative-pg-cluster
     - name: cert-manager
     - name: traefik
-  path: ./infrastructure/karibik/keycloak
+    # Cilium-Policies des Namespace keycloak
+    - name: keycloak
+  path: ./infrastructure/karibik/keycloak-id
   prune: true
   decryption:
     provider: sops
     secretRef:
       name: sops-age
-  postBuild:
-    substituteFrom:
-      - kind: Secret
-        name: cluster-secrets
   healthChecks:
     - apiVersion: apps/v1
       kind: StatefulSet
-      name: keycloak
+      name: id
       namespace: keycloak
 ---
 # pro-makler-platform – Plattformseite fuer Pro Makler (GitLab-Repo hummler-gbr/pro-makler):

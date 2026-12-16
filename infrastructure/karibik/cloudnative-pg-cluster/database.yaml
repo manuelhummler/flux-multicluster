@@ -31,6 +31,21 @@ metadata:
 spec:
   name: keycloak
   owner: keycloak
+  # Test-Kopie des alten Keycloak (captain-kube) vom 2026-11-08, ersetzt durch keycloak-id: Datenbank droppen.
+  # CR erst nach dem Drop entfernen, danach Rolle keycloak auf ensure: absent.
+  ensure: absent
+  cluster:
+    name: postgres-cluster
+  encoding: UTF8
+---
+# Keycloak "id" (id.hummler.com), siehe docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: keycloak-id
+spec:
+  name: keycloak-id
+  owner: keycloak-id
   cluster:
     name: postgres-cluster
   encoding: UTF8

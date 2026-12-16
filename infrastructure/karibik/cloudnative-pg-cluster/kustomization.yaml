@@ -44,6 +44,11 @@ secretGenerator:
     type: kubernetes.io/basic-auth
     envs:
       - secrets/beg-keycloak-encrypted.env
+  # Keycloak "id" (Overlay infrastructure/karibik/keycloak-id bindet dieselbe Datei als keycloak-id-db ein)
+  - name: keycloak-id-secret
+    type: kubernetes.io/basic-auth
+    envs:
+      - secrets/keycloak-id-encrypted.env
   # Hindsight (Overlay infrastructure/karibik/hindsight bindet dieselbe Datei als hindsight-db ein)
   - name: hindsight-secret
     type: kubernetes.io/basic-auth
