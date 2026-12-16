@@ -12,6 +12,11 @@
       "/infrastructure/.+\\.yaml$/"
     ]
   },
+  "crossplane": {
+    "managerFilePatterns": [
+      "/infrastructure/.+\\.yaml$/"
+    ]
+  },
   "packageRules": [
     {
       "description": "Self-hosted Renovate auf karibik: das Chart erscheint mehrmals taeglich, Bumps nur einmal pro Woche",
