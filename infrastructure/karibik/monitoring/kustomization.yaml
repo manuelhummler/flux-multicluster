@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Monitoring auf karibik, von Grund auf neu (Entscheidungen Manuel 2026-12-16): kube-prometheus-stack (Metriken,
+# Alertmanager, Grafana), Loki + Alloy (Logs), Alarme per Telegram, Totmannschalter healthchecks.io.
+# Doku: docs/clusters/gitops-karibik.md, Abschnitt 4o. Die HelmRepository prometheus-community kommt aus
+# der Kustomization prometheus-operator-crds.
+resources:
+  - ../../base/helm-repository/grafana.yaml
+  - namespace.yaml
+  - storageClass.yaml
+  - policies
+  - ciliumClusterwideNetworkPolicy.yaml
+  # Bearbeiten: sops --config infrastructure/karibik/.sops.yaml <datei>
+  - secrets/grafana-encrypted.yaml
+  - secrets/alertmanager-receivers-encrypted.yaml
+  - helm-release-kube-prometheus-stack.yaml
+  - helm-release-loki.yaml
+  - helm-release-alloy.yaml
+  - prometheus-rules.yaml
+  - serviceMonitor-flux-operator.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  # Eigene Dashboards, vom Grafana-Sidecar eingesammelt (Label grafana_dashboard, Ordner per Annotation)
+  - name: dashboard-flux
+    namespace: monitoring
+    files:
+      - dashboards/flux.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: Plattform
+        # JSON enthaelt keine Flux-Variablen
+        kustomize.toolkit.fluxcd.io/substitute: disabled

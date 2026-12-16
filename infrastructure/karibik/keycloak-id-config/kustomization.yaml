@@ -17,3 +17,5 @@ resources:
   - client-secrets-encrypted.yaml
   - client-oauth2-proxy.yaml
   - client-dtrack.yaml
+  - client-secret-grafana-encrypted.yaml
+  - client-grafana.yaml

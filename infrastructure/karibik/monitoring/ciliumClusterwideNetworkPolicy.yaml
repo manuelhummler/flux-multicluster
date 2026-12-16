@@ -1,0 +1,18 @@
+# Prometheus darf jeden Pod im Cluster scrapen. Clusterweit statt pro Namespace, damit nicht jede App eine eigene
+# Ausnahme braucht. enableDefaultDeny=false: die Regel ERLAUBT nur zusaetzlich und schaltet fuer Pods ohne eigene
+# Policies (longhorn-system, cert-manager, cilium, flux-system ...) KEIN default-deny ein.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: allow-ingress-from-prometheus
+spec:
+  description: "Prometheus (monitoring) darf alle Pods scrapen, ohne default-deny auszuloesen"
+  endpointSelector: {}
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-prometheus
+            io.kubernetes.pod.namespace: monitoring

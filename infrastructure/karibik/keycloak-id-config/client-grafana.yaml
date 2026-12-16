@@ -1,0 +1,55 @@
+# Client fuer Grafana auf karibik (grafana.karibik.hummler.com). Vertraulich, Code-Flow mit PKCE. Grafana laesst nur
+# die Gruppe kube-admins herein (allowed_groups) und macht sie zum Admin. Secret: client-secret-grafana-encrypted.yaml
+# (hier) und karibik/monitoring/secrets/grafana-encrypted.yaml. Doku: gitops-karibik.md, Abschnitt 4o.
+apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+kind: Client
+metadata:
+  name: grafana
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientId: grafana
+    name: Grafana (karibik)
+    enabled: true
+    accessType: CONFIDENTIAL
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    implicitFlowEnabled: false
+    serviceAccountsEnabled: false
+    pkceCodeChallengeMethod: S256
+    rootUrl: https://grafana.karibik.hummler.com
+    baseUrl: https://grafana.karibik.hummler.com
+    validRedirectUris:
+      - https://grafana.karibik.hummler.com/login/generic_oauth
+    validPostLogoutRedirectUris:
+      - https://grafana.karibik.hummler.com/*
+    webOrigins:
+      - https://grafana.karibik.hummler.com
+    clientSecretSecretRef:
+      name: grafana-client-secret
+      key: client-secret
+---
+# Gruppen-Claim "groups" (ohne Pfad) fuer allowed_groups / role_attribute_path in Grafana
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: GroupMembershipProtocolMapper
+metadata:
+  name: grafana-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: grafana
+    name: groups
+    claimName: groups
+    fullPath: false
+    addToAccessToken: true
+    addToIdToken: true
+    addToUserinfo: true

@@ -1,0 +1,124 @@
+# Namespace monitoring: default-deny (Base) plus die Ausnahmen unten. Die Komponenten untereinander
+# (Grafana -> Prometheus/Loki/Alertmanager, Alloy -> Loki, Prometheus -> Exporter im Namespace) duerfen frei
+# miteinander reden; nach aussen nur das Noetigste.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-within-namespace
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - {}
+  egress:
+    - toEndpoints:
+        - {}
+---
+# Admin-UIs ueber Traefik (Grafana mit eigenem Login, Prometheus und Alertmanager hinter oauth2-proxy)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-traefik
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: io.cilium.k8s.policy.serviceaccount
+        operator: In
+        values:
+          - kube-prometheus-stack-grafana
+          - kube-prometheus-stack-prometheus
+          - kube-prometheus-stack-alertmanager
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "3000"
+            - port: "9090"
+            - port: "9093"
+---
+# Operator, kube-state-metrics, Grafana-Sidecar, Alloy und Prometheus (Service Discovery) lesen die Kubernetes-API
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-to-kube-apiserver
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+---
+# Admission-Webhook des prometheus-operator (PrometheusRule/ServiceMonitor-Validierung), aufgerufen vom API-Server
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-apiserver-to-operator-webhook
+spec:
+  endpointSelector:
+    matchLabels:
+      io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-operator
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "10250"
+---
+# Prometheus scrapt im ganzen Cluster: Pods (Ports je ServiceMonitor), Nodes (kubelet 10250, node-exporter 9100,
+# Cilium 9962/9963/9965) und den API-Server. Die Gegenseite erlaubt das per
+# CiliumClusterwideNetworkPolicy allow-ingress-from-prometheus (../ciliumClusterwideNetworkPolicy.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-from-prometheus-to-cluster
+spec:
+  endpointSelector:
+    matchLabels:
+      io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-prometheus
+  egress:
+    - toEntities:
+        - cluster
+        - host
+        - remote-node
+        - kube-apiserver
+---
+# Alertmanager: Telegram-Bot-API und Totmannschalter healthchecks.io
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-from-alertmanager-to-receivers
+spec:
+  endpointSelector:
+    matchLabels:
+      io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-alertmanager
+  egress:
+    - toFQDNs:
+        - matchName: api.telegram.org
+        - matchName: hc-ping.com
+      toPorts:
+        - ports:
+            - port: "443"
+---
+# Grafana: OIDC-Token/Userinfo bei id.hummler.com, Community-Dashboards (gnetId) von grafana.com
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-from-grafana-to-internet
+spec:
+  endpointSelector:
+    matchLabels:
+      io.cilium.k8s.policy.serviceaccount: kube-prometheus-stack-grafana
+  egress:
+    - toFQDNs:
+        - matchName: id.hummler.com
+        - matchName: grafana.com
+      toPorts:
+        - ports:
+            - port: "443"

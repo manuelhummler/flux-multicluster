@@ -2,3 +2,16 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base/apps/prometheus-operator-crds
+patches:
+  # karibik: CRDs passend zum prometheus-operator aus kube-prometheus-stack 96.4.0 (Operator v0.95.2), siehe
+  # karibik/monitoring. captain-kube bleibt auf der Base-Version.
+  - patch: |-
+      apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: prometheus-operator-crds
+        namespace: flux-system
+      spec:
+        chart:
+          spec:
+            version: 33.0.2

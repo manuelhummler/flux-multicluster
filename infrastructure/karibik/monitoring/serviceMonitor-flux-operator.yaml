@@ -1,0 +1,16 @@
+# Metriken des flux-operator (flux_resource_info: Ready-Status jeder Flux-Ressource), Basis fuer den Alarm
+# FluxRessourceFehlgeschlagen und das Flux-Dashboard. Der flux-operator ist out-of-band per Helm installiert und
+# bringt keinen ServiceMonitor mit.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flux-operator
+      app.kubernetes.io/instance: flux-operator
+  endpoints:
+    - port: http
+      interval: 60s

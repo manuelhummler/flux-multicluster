@@ -1,0 +1,170 @@
+# Kuratierte Alarme fuer karibik. Alle tragen notify=telegram und gehen per Alertmanager nach Telegram
+# (Route in helm-release-kube-prometheus-stack.yaml). Die Standardregeln des Charts laufen weiter, melden sich
+# aber nur im Alertmanager-/Grafana-UI, ausser einer kleinen Auswahl (siehe Route).
+# Doku: docs/clusters/gitops-karibik.md, Abschnitt 4o.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: karibik-alerts
+  namespace: monitoring
+  annotations:
+    # Prometheus-Templates statt Flux-Variablen
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  groups:
+    - name: karibik.nodes
+      rules:
+        # gibbs-kube laeuft dauerhaft bei ~80 % RAM: unter 10 % frei wird es eng (OOM-Kills, Evictions)
+        - alert: NodeArbeitsspeicherKnapp
+          expr: |
+            node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+          for: 10m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Node {{ .Labels.instance }}: nur noch {{ .Value | humanizePercentage }} RAM frei.'
+        - alert: NodeArbeitsspeicherKritisch
+          expr: |
+            node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.05
+          for: 5m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: 'Node {{ .Labels.instance }}: nur noch {{ .Value | humanizePercentage }} RAM frei, OOM-Kills drohen.'
+        - alert: NodePlatteKnapp
+          expr: |
+            (
+              node_filesystem_avail_bytes{fstype=~"ext4|xfs", mountpoint="/"}
+              / node_filesystem_size_bytes{fstype=~"ext4|xfs", mountpoint="/"}
+            ) < 0.15
+          for: 15m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Node {{ .Labels.instance }}: Root-Dateisystem nur noch {{ .Value | humanizePercentage }} frei.'
+        - alert: NodeOOMKills
+          expr: |
+            increase(node_vmstat_oom_kill[30m]) > 0
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Node {{ .Labels.instance }}: {{ .Value | printf "%.0f" }} OOM-Kill(s) in den letzten 30 Minuten.'
+
+    - name: karibik.longhorn
+      rules:
+        # robustness: 0 unknown, 1 healthy, 2 degraded, 3 faulted
+        - alert: LonghornVolumeDegradiert
+          expr: |
+            longhorn_volume_robustness == 2
+          for: 30m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Longhorn-Volume {{ .Labels.volume }} ({{ .Labels.pvc_namespace }}/{{ .Labels.pvc }}) ist seit 30 Minuten degradiert.'
+        - alert: LonghornVolumeDefekt
+          expr: |
+            longhorn_volume_robustness == 3
+          for: 5m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: 'Longhorn-Volume {{ .Labels.volume }} ({{ .Labels.pvc_namespace }}/{{ .Labels.pvc }}) ist faulted.'
+        - alert: LonghornNodePlatteKnapp
+          expr: |
+            longhorn_node_storage_usage_bytes / longhorn_node_storage_capacity_bytes > 0.85
+          for: 30m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Longhorn auf {{ .Labels.node }}: {{ .Value | humanizePercentage }} des Speichers belegt.'
+
+    - name: karibik.cloudnative-pg
+      rules:
+        - alert: CNPGInstanzNichtErreichbar
+          expr: |
+            cnpg_collector_up == 0
+          for: 5m
+          labels:
+            severity: critical
+            notify: telegram
+          annotations:
+            summary: 'CNPG-Instanz {{ .Labels.pod }} ({{ .Labels.namespace }}) meldet sich nicht.'
+        - alert: CNPGReplikationHaengt
+          expr: |
+            cnpg_pg_replication_lag > 300
+          for: 10m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'CNPG-Replik {{ .Labels.pod }} ({{ .Labels.namespace }}) liegt {{ .Value | humanizeDuration }} zurueck.'
+        - alert: CNPGKeinStreamingReplikat
+          expr: |
+            max by (namespace, cluster) (cnpg_pg_replication_streaming_replicas) < 1
+          for: 15m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'CNPG-Cluster {{ .Labels.cluster }} ({{ .Labels.namespace }}) hat keine streamende Replik mehr.'
+        - alert: CNPGBackupVeraltet
+          expr: |
+            (time() - max by (namespace) (cnpg_collector_last_available_backup_timestamp)) > 36 * 3600
+            and max by (namespace) (cnpg_collector_last_available_backup_timestamp) > 0
+          for: 30m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Letztes erfolgreiches CNPG-Backup in {{ .Labels.namespace }} ist aelter als 36 Stunden.'
+        - alert: CNPGBackupFehlgeschlagen
+          expr: |
+            max by (namespace) (cnpg_collector_last_failed_backup_timestamp)
+            > max by (namespace) (cnpg_collector_last_available_backup_timestamp)
+          for: 10m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Das letzte CNPG-Backup in {{ .Labels.namespace }} ist fehlgeschlagen.'
+
+    - name: karibik.zertifikate
+      rules:
+        - alert: ZertifikatLaeuftAb
+          expr: |
+            certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 24 * 3600
+          for: 1h
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Zertifikat {{ .Labels.exported_namespace }}/{{ .Labels.name }} laeuft in {{ .Value | humanizeDuration }} ab.'
+        - alert: ZertifikatNichtBereit
+          expr: |
+            certmanager_certificate_ready_status{condition="False"} == 1
+          for: 1h
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Zertifikat {{ .Labels.exported_namespace }}/{{ .Labels.name }} ist seit einer Stunde nicht bereit.'
+
+    - name: karibik.flux
+      rules:
+        # Metrik des flux-operator: ein Eintrag pro Flux-Ressource mit ready=True/False/Unknown
+        - alert: FluxRessourceFehlgeschlagen
+          expr: |
+            flux_resource_info{ready="False", suspended="False"} == 1
+          for: 15m
+          labels:
+            severity: warning
+            notify: telegram
+          annotations:
+            summary: 'Flux {{ .Labels.kind }} {{ .Labels.exported_namespace }}/{{ .Labels.name }} ist seit 15 Minuten nicht bereit ({{ .Labels.reason }}).'
