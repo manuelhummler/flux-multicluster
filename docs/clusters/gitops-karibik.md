@@ -2076,6 +2076,12 @@ Einträge müssten per Dump zurückgespielt werden.
 
 ## 4l. Minecraft – Umzug beider Server von captain-kube nach karibik (Phase 3, Design 2026-12-15)
 
+> **Stand 2026-12-16: umgezogen.** Beide Welten (`/data` komplett) per Hilfs-Pod und `tar` über Manuels Mac
+> nach karibik kopiert, Dateizahl und Prüfsumme von `level.dat` identisch. Lokale Sicherungen unter
+> `~/Backups/minecraft-cutover-2026-12-16/`. Auf karibik läuft nur **Mittelerde** (`mittelerde.hummli.de`, SRV auf
+> Port 25566 → `2.31.111.21`); Vanilla wird vorerst nicht gebraucht und steht mit Welt in der PVC auf
+> `replicaCount: 0`. Auf captain-kube beide auf 0 (`patch-replicas.yaml`), PVCs bleiben bis Phase 4 stehen.
+
 Zwei Server aus dem Chart `itzg/minecraft` (5.4.1): **minecraft** (Vanilla, `version: LATEST`, Port 25565) und
 **minecraft-mittelerde** (Fabric 1.20.1 mit Homestead-Modpack, `image.tag: java21`, Port 25566). Keine
 Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Volume `/data` um.
@@ -2101,8 +2107,8 @@ Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Vol
 | Base | unverändert | captain-kube bekommt kein Helm-Upgrade. |
 | Test-Rollout | Vanilla startet auf karibik mit neuer PVC; `downloadWorldUrl` lädt dabei den alten Weltstand aus dem Space. Test: im Client `2.31.111.21:25565` verbinden. Mittelerde bleibt auf 0 (nur PVC, Service, Route); bei Bedarf kurz auf 1 für einen Test auf `:25566`. | Prüft Ports, LB, Policies und Downloads, bevor die echten Welten kopiert werden. |
 | Datentransfer | Im Fenster: Server auf captain-kube stoppen (`flux suspend`, `replicas 0`), dann per Hilfs-Pod `tar` von `/data` über den Mac (gleichzeitig lokales Backup) in die karibik-PVC (Server dort vorher auf 0). | 3,2 GB zusammen; die Übertragung über den Mac dauert je nach Upload einige Minuten, liefert aber das lokale Backup mit. |
-| DNS | **offen:** Unter welchem Namen verbinden sich die Spieler? Der Eintrag muss danach auf `2.31.111.21` zeigen (eigener A-Record, Wildcards `*.hopps.*`/`*.kube.hummler.com` nicht anfassen). | Über die Ingresses ist der Name nicht sichtbar. |
-| Mittelerde | **Vorbereitet, aber abgeschaltet** (Entscheidung Manuel, 2026-12-16): Overlay, PVC, Entrypoint 25566 und Policies sind da, im karibik-Patch steht `replicaCount: 0`. Der Weltstand wird im Cutover trotzdem in die PVC kopiert. Einschalten: `replicaCount: 1` im Patch (oder Zeile löschen), Push. | Seit Wochen kein Login, braucht 6 GiB RAM auf karibik. So kostet der Server nichts, ist aber jederzeit mit aktuellem Stand startbar. |
+| DNS | `mittelerde.hummli.de` (A + SRV `_minecraft._tcp` auf 25566) → `2.31.111.21`, von Manuel umgestellt. `mc.hummli.de` zeigt noch auf captain-kube (Vanilla aus). | Eigener A-Record, Wildcards nicht angefasst. |
+| Betrieb | **Mittelerde läuft, Vanilla ist aus** (Entscheidung Manuel, 2026-12-16). Beide Welten liegen in ihren PVCs; Einschalten/Abschalten über `replicaCount` im jeweiligen karibik-Patch. | Vanilla wird nicht mehr gebraucht, bleibt aber mit aktuellem Stand startbar. |
 | Alte Instanz | Nach dem Cutover `replicaCount: 0` im captain-kube-Overlay, PVC bleibt bis Phase 4. | Rückfallebene. |
 
 ### Aufbau (Test-Rollout)

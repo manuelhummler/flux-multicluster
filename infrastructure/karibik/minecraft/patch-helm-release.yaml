@@ -1,6 +1,8 @@
 # Auf karibik kein eigener LoadBalancer: der hccm wuerde sonst fuer den Service einen neuen Hetzner-LB
 # anlegen. Der Server ist nur intern erreichbar, Traefik leitet Entrypoint minecraft (Port 25565 am LB
 # port-royal) per IngressRouteTCP weiter (Doku 4l).
+# replicaCount 0: Vanilla wird vorerst nicht gebraucht (Manuel, 2026-12-16), PVC mit Weltstand bleibt.
+# Einschalten = Zeile entfernen.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -8,6 +10,7 @@ metadata:
   namespace: minecraft
 spec:
   values:
+    replicaCount: 0
     minecraftServer:
       serviceType: ClusterIP
       externalIPs: []
