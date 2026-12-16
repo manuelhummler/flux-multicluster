@@ -1,0 +1,55 @@
+# Client fuer Dependency-Track. Oeffentlich (das Frontend holt den Token im Browser), Code-Flow.
+# Hosts: dtrack.hummler.com (neu, Haupt-Host) und die alten dtrack.hopps.cloud / dtrack.hopps.app.
+apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+kind: Client
+metadata:
+  name: dtrack
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientId: dtrack
+    name: Dependency-Track
+    enabled: true
+    accessType: PUBLIC
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    implicitFlowEnabled: false
+    rootUrl: https://dtrack.hummler.com
+    baseUrl: https://dtrack.hummler.com
+    validRedirectUris:
+      - https://dtrack.hummler.com/static/oidc-callback.html*
+      - https://dtrack.hopps.cloud/static/oidc-callback.html*
+      - https://dtrack.hopps.app/static/oidc-callback.html*
+    validPostLogoutRedirectUris:
+      - https://dtrack.hummler.com/*
+      - https://dtrack.hopps.cloud/*
+      - https://dtrack.hopps.app/*
+    webOrigins:
+      - https://dtrack.hummler.com
+      - https://dtrack.hopps.cloud
+      - https://dtrack.hopps.app
+---
+# Gruppen-Claim "groups" fuer die Team-Synchronisation (ALPINE_OIDC_TEAMS_CLAIM=groups)
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: GroupMembershipProtocolMapper
+metadata:
+  name: dtrack-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: dtrack
+    name: groups
+    claimName: groups
+    fullPath: false
+    addToAccessToken: true
+    addToIdToken: true
+    addToUserinfo: true

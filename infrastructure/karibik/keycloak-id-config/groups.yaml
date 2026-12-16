@@ -1,0 +1,44 @@
+# Gruppen im Realm hummler. Mitglieder pflegt Manuel in der Konsole (Users -> Groups), solange die User erst beim
+# ersten Login (GitHub) entstehen. Die Gruppen landen ueber den Mapper "groups" (ohne Pfad) im Token.
+
+# Zugang zu den Admin-Tools hinter oauth2-proxy (*.karibik.hummler.com: Longhorn-UI, Traefik-Dashboard ...)
+apiVersion: group.keycloak.m.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: kube-admins
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    name: kube-admins
+---
+# Dependency-Track: Team-Zuordnung per OIDC-Gruppe (in dtrack gemappt: dtrack_admins -> Administrators,
+# dtrack_users -> Portfolio Managers). Namen wie im alten Realm hopps, damit die Zuordnung aus der DB weiter passt.
+apiVersion: group.keycloak.m.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: dtrack-admins
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    name: dtrack_admins
+---
+apiVersion: group.keycloak.m.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: dtrack-users
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    name: dtrack_users

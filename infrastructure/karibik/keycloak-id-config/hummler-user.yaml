@@ -1,0 +1,46 @@
+# Manuels User im Realm hummler (Login fuer Dependency-Track und die Admin-Tools hinter oauth2-proxy).
+# Getrennt vom Admin hummli im master-Realm: Apps haengen am Realm hummler, nicht am master-Realm.
+# Entscheidung 2026-12-16: vorerst darf nur Manuel auf dtrack, kein GitHub-Login.
+# managementPolicies ohne Delete: Entfernen aus dem Repo loescht den User nie.
+apiVersion: user.keycloak.m.crossplane.io/v1alpha2
+kind: User
+metadata:
+  name: hummler-hummli
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  managementPolicies: ["Observe", "Create", "Update", "LateInitialize"]
+  forProvider:
+    realmIdRef:
+      name: hummler
+    username: hummli
+    email: manuel.hummler@gmail.com
+    emailVerified: true
+    firstName: Manuel
+    lastName: Hummler
+    enabled: true
+    initialPassword:
+      temporary: true
+      valueSecretRef:
+        name: hummler-hummli-initial-password
+        key: password
+---
+# Gruppen von hummli. exhaustive: false - in der Konsole vergebene Gruppen bleiben.
+apiVersion: user.keycloak.m.crossplane.io/v1alpha1
+kind: Groups
+metadata:
+  name: hummler-hummli-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    userIdRef:
+      name: hummler-hummli
+    groupIdsRefs:
+      - name: kube-admins
+      - name: dtrack-admins
+    exhaustive: false

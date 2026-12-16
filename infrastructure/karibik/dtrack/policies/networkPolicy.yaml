@@ -1,0 +1,57 @@
+# Cilium-Policies fuer Dependency-Track auf karibik (Doku gitops-karibik.md 4n). Grundlage: default-deny aus
+# base/ciliumNetworkPolicy. Nur im karibik-Overlay, captain-kube bleibt bis zum Cutover unveraendert.
+# Pod-Labels app.kubernetes.io/component=api-server bzw. frontend, beide Port 8080.
+
+# Traefik -> API-Server und Frontend
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-to-dtrack-from-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: dtrack
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8080"
+---
+# API-Server -> Postgres im CNPG-Cluster
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-dtrack-to-postgres
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: api-server
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: postgres-cluster
+            io.kubernetes.pod.namespace: cnpg-cluster
+      toPorts:
+        - ports:
+            - port: "5432"
+---
+# API-Server -> Internet: Schwachstellen-Quellen (NVD, GitHub Advisories, OSV), Repository-Metadaten
+# (Maven Central, npm ...) und Keycloak id.hummler.com (JWKS, ueber den Load Balancer). Viele wechselnde Hosts.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-dtrack-to-world
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: api-server
+  egress:
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+            - port: "443"

@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Dependency-Track auf karibik, Umzug von captain-kube: docs/clusters/gitops-karibik.md, Abschnitt 4n.
+# DB dtrack und Rolle dtrack kommen aus der Kustomization cloudnative-pg-cluster (seit Phase 1), Login ueber
+# Client "dtrack" im Realm hummler (keycloak-id-config). Base bleibt unveraendert (captain-kube laeuft weiter).
+resources:
+  - ../../base/apps/dtrack
+  - policies
+patches:
+  - path: patch-helm-release.yaml
+  # Ingress fuer dtrack.hopps.cloud / dtrack.hopps.app erst nach der DNS-Umstellung (sonst scheitert HTTP-01)
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: dtrack-dependency-track-cloud
+        namespace: dtrack
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  # DB-Zugang: dieselbe SOPS-Datei wie die CNPG-Rolle dtrack (username/password)
+  - name: dtrack-db
+    namespace: dtrack
+    type: kubernetes.io/basic-auth
+    envs:
+      - ../cloudnative-pg-cluster/secrets/dtrack-encrypted.env

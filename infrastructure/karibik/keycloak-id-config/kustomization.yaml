@@ -11,3 +11,9 @@ resources:
   - admin-user-secrets-encrypted.yaml
   - realm-hummler.yaml
   - admin-user.yaml
+  - groups.yaml
+  - hummler-user-secrets-encrypted.yaml
+  - hummler-user.yaml
+  - client-secrets-encrypted.yaml
+  - client-oauth2-proxy.yaml
+  - client-dtrack.yaml

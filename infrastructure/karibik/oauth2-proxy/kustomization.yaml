@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# oauth2-proxy auf karibik (auth-proxy.karibik.hummler.com) gegen das neue Keycloak id.hummler.com, Realm hummler.
+# Schuetzt die Admin-Tools per Traefik-Middleware traefik-oauth-forwardauth(-service). Client "oauth2-proxy" und
+# Gruppe kube-admins kommen aus keycloak-id-config (Crossplane). Doku: docs/clusters/gitops-karibik.md, Abschnitt 4n.
+namespace: oauth2-proxy
+resources:
+  - ../../base/apps/oauth2-proxy
+  - namespace.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: oauth2-proxy
+    files:
+      - secrets/oauth2_proxy.cfg
+# Bearbeiten: sops --config infrastructure/karibik/.sops.yaml <datei>
+secretGenerator:
+  # client-id, client-secret (gleich wie keycloak-id-config/client-secrets-encrypted.yaml), cookie-secret
+  - name: oauth2-proxy
+    envs:
+      - secrets/oauth2-proxy-secret-encrypted.env
+  - name: oauth2-proxy-redis
+    envs:
+      - secrets/oauth2-proxy-redis-secret-encrypted.env

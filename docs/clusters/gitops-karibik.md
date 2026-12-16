@@ -47,7 +47,7 @@ Cluster-Secrets.
 | ----- | ------ | ------ |
 | **0** | Fundament: Secrets/SOPS, cert-manager, cluster-issuer, metrics-server, longhorn, Cilium-Adoption | **erledigt 2026-11-03** |
 | 1 | Datenschicht: CloudNative-PG (statt Zalando), MariaDB Galera; **kein MinIO** (Backups → DigitalOcean) | **erledigt 2026-11-03** (Daten ziehen pro App in Phase 2/3 um) |
-| 2 | Plattform/Auth: keycloak (**Operator statt Bitnami**, siehe 4c), oauth2-proxy, Monitoring-Stack (Grafana-OAuth) | **in Arbeit** – keycloak Test-Rollout erledigt 2026-11-08 (läuft parallel auf `auth.karibik.hummler.com`), oauth2-proxy/Monitoring offen |
+| 2 | Plattform/Auth: keycloak (**Operator statt Bitnami**, siehe 4c), oauth2-proxy, Monitoring-Stack (Grafana-OAuth) | **in Arbeit** – neues Keycloak `id.hummler.com` (4m), oauth2-proxy und dtrack am Realm `hummler` siehe 4n, Monitoring offen |
 | 3 | Apps: **vaultwarden umgezogen 2026-12-15** (siehe 4k, `vault.hummler.com` + `vault.hopps.cloud`), **kimai umgezogen 2026-12-15** (siehe 4j, `time.hummler.com` + `time.hopps.cloud`; captain-kube mit 0 Replikas als Rückfallebene), vaultwarden, dtrack, apicurio, minecraft, hopps-* (juno-care am 2026-11-08 ersatzlos entfernt, kein Umzug; fest-der-demokratie am 2026-11-18 ersatzlos entfernt – `fest-der-demokratie.de` zeigte schon auf einen fremden Server `23.88.102.169`, captain-kube bekam keinen Traffic mehr) | offen |
 | neu | **Hermes Agent** (KI-Harness) unter `hermes.hummler.com`: keine Migration, Neuinstallation nur auf karibik (siehe 4e) | **läuft seit 2026-11-08**; offen: **Backup der PVC**, Egress erweitern, OIDC |
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
@@ -2178,6 +2178,62 @@ oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossp
   Ressource oder im Log des Provider-Pods in `crossplane-system`.
 - **Temporäre Admins:** Der Operator legt beim ersten Start zusätzlich den User `temp-admin` an (Log
   „Created temporary admin user“); nach erfolgreichem Login als `hummli` in der Konsole löschen.
+
+## 4n. Dependency-Track, oauth2-proxy und Grafana auf `id.hummler.com` (Phase 2/3, Design 2026-12-16)
+
+> **Stand 2026-12-16: Test-Rollout vorbereitet.** Ziel: Nichts hängt mehr am alten Keycloak
+> (`auth.kube.hummler.com`, Realm `hopps`), danach kann es abgeschaltet werden. hopps kommt zum Schluss und ist
+> nicht Teil dieses Abschnitts.
+
+### Ist-Stand auf captain-kube (erhoben 2026-12-16)
+
+| | captain-kube | karibik (Ziel) |
+| --- | --- | --- |
+| dtrack | Chart `dependency-track` 1.7.0, apiserver 4.14.6, Zalando-DB `dtrack` **2,2 GB**, 19 Projekte, 2 API-Keys (hopps-CI, letzter BOM-Upload 14.12.2026), PVC 5 Gi (4,2 GB NVD-Spiegel, `keys/` mit `secret.key`) | gleiche Base, CNPG-DB `dtrack` (leer, seit Phase 1), PVC 10 Gi |
+| dtrack-Hosts | `dtrack.kube.hummler.com`, `dtrack.hopps.cloud`, `dtrack.hopps.app` | Haupt-Host `dtrack.hummler.com`; hopps-Hosts nach DNS-Umstellung |
+| dtrack-Login | Client `dtrack` (public), Gruppen-Claim `groups`, Mapping `dtrack_admins` → Administrators, `dtrack_users` → Portfolio Managers; 5 OIDC-User (GitHub-Login) | Client `dtrack` im Realm `hummler`; **vorerst nur Manuel** (User `hummli` im Realm `hummler`, Gruppe `dtrack_admins`), kein GitHub-Login (Entscheidung Manuel 2026-12-16) |
+| oauth2-proxy | `auth-proxy.kube.hummler.com`, Client `oauth2-proxy`, jeder User aus Realm `hopps` | `auth-proxy.karibik.hummler.com`, nur Gruppe `kube-admins` |
+| Admin-Tools | Longhorn, Traefik, Hubble, Prometheus, Alertmanager, pg-ui hinter Middleware `oauth-forwardauth-service` (`allowed_group=traefik-dashboard` – die Gruppe gab es im Realm nie) | Longhorn-UI, Traefik-Dashboard unter `*.karibik.hummler.com`, karibik-Patch `allowed_group=kube-admins` |
+| Grafana | kube-prometheus-stack 67.5.0, Client `grafana`, niemand hat eine Grafana-Rolle, keine PVC; Alertmanager-Receiver `null` | offen (Entscheidung Manuel) |
+
+### Entscheidungen
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Keycloak-Objekte | Gruppen `kube-admins`, `dtrack_admins`, `dtrack_users`, Clients `oauth2-proxy` (confidential, PKCE, Mapper `aud` + `groups`) und `dtrack` (public, Mapper `groups`), User `hummli` im Realm `hummler` – alles Crossplane in `keycloak-id-config` | Vorgabe aus 4m. Der Admin `hummli` im master-Realm taugt nicht als App-Login, Apps hängen am Realm `hummler`. |
+| Client-Secret oauth2-proxy | Zufallswert, SOPS-verschlüsselt doppelt: `keycloak-id-config/client-secrets-encrypted.yaml` (Crossplane setzt ihn in Keycloak) und `oauth2-proxy/secrets/oauth2-proxy-secret-encrypted.env` | Namespaced Managed Resources schreiben Connection-Secrets nur in ihren eigenen Namespace. |
+| oauth2-proxy | Base `base/apps/oauth2-proxy` unverändert, eigenes karibik-Overlay mit eigener `oauth2_proxy.cfg` (`allowed_groups=["kube-admins"]`, Cookie-Domain `.karibik.hummler.com`, `cookie_samesite=lax`), neue Cookie- und Redis-Secrets | captain-kube bleibt unverändert. `lax`, weil der Rücksprung von Keycloak ein Cross-Site-Request ist. |
+| dtrack-Policies | Nur im karibik-Overlay: default-deny, allow-acme, Traefik → 8080, API-Server → CNPG 5432 und → world 80/443 | Viele wechselnde Quellen (NVD, GHSA, OSV, Repositories), dazu JWKS von `id.hummler.com` über den LB. |
+| dtrack-Daten | Beim Cutover `pg_dump -Fc` aus Zalando nach CNPG (wie Vaultwarden, nur `public`-Objekte), dazu `keys/` aus der PVC (ohne `secret.key` sind gespeicherte Secrets wie API-Tokens der Integrationen nicht mehr lesbar). NVD-Spiegel und Index baut dtrack selbst neu. | 2,2 GB DB, CI-API-Keys und Projekthistorie bleiben erhalten. |
+| dtrack-OIDC-User | Nach dem Restore `UPDATE "OIDCUSER" SET "SUBJECT_IDENTIFIER" = NULL;` | dtrack bindet OIDC-User an den `sub`-Claim; im neuen Realm haben alle User neue IDs. |
+| hopps-Hosts | Ingress `dtrack-dependency-track-cloud` im karibik-Overlay gelöscht, bis Manuel `dtrack.hopps.cloud`/`dtrack.hopps.app` per eigenem A-Record auf `2.31.111.21` gestellt hat | HTTP-01 scheitert, solange DNS auf captain-kube zeigt. |
+
+### Schritt 1 – Test-Rollout (Commit 1)
+
+| Datei | Inhalt |
+| --- | --- |
+| `karibik/keycloak-id-config/groups.yaml`, `hummler-user*.yaml`, `client-*.yaml`, `client-secrets-encrypted.yaml` | Gruppen, User `hummli` (Realm `hummler`, Initialpasswort temporär), Clients |
+| `karibik/oauth2-proxy/` | Overlay, `secrets/oauth2_proxy.cfg`, Secrets |
+| `karibik/traefik/patch-oauth-middleware.yaml` | `allowed_group=kube-admins` |
+| `karibik/dtrack/` | Overlay, Patch (Host, OIDC, CNPG, PVC 10 Gi), Policies |
+| `clusters/karibik/infrastructure.yaml` | Kustomizations `oauth2-proxy`, `dtrack`; Health-Checks für die Clients |
+
+Prüfen: `kubectl --context karibik -n keycloak-id-config get managed`, `flux --context karibik get ks oauth2-proxy dtrack`,
+`https://longhorn.karibik.hummler.com` → Login bei `id.hummler.com` als `hummli` (Initialpasswort:
+`sops --config infrastructure/karibik/.sops.yaml -d infrastructure/karibik/keycloak-id-config/hummler-user-secrets-encrypted.yaml`),
+`https://dtrack.hummler.com` → Login, leere Instanz (dtrack legt das Schema an und beginnt mit dem NVD-Spiegel).
+
+### Schritt 2 – Wartungsfenster dtrack (nach OK von Manuel)
+
+1. Backups lokal nach `~/Backups/dtrack-cutover-<datum>/`: `pg_dump -Fc` der Zalando-DB, `tar` von `/data/.dependency-track/keys`.
+2. captain-kube: `flux suspend hr dtrack -n dtrack`, API-Server und Frontend auf 0.
+3. karibik: Kustomization/HelmRelease suspenden, API-Server auf 0; `DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION dtrack;`,
+   `pg_restore --no-owner --role=dtrack -L <nur public>`; Zählwerte (`PROJECT`, `COMPONENT`, `APIKEY`) vergleichen; `SUBJECT_IDENTIFIER` leeren.
+4. `keys/` per Hilfs-Pod (UID 1000) in die PVC, karibik resumen, Login als `hummli` prüfen (Team Administrators).
+5. DNS (Manuel): A-Records `dtrack.hopps.cloud`, `dtrack.hopps.app` → `2.31.111.21`.
+6. Commit 2: Lösch-Patch des hopps-Ingress entfernen; captain-kube-Overlay dtrack auf 0.
+
+Rollback bis Schritt 5: captain-kube wieder hochskalieren.
 
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 

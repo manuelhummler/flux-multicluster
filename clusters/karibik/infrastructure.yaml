@@ -731,6 +731,14 @@ spec:
       kind: User
       name: hummli
       namespace: keycloak-id-config
+    - apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+      kind: Client
+      name: oauth2-proxy
+      namespace: keycloak-id-config
+    - apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+      kind: Client
+      name: dtrack
+      namespace: keycloak-id-config
 ---
 # beg-previews: Preview-Umgebungen pro MR (+ main) fuer gitlab.com einfach-genossenschaft/beg-verwaltung per
 # Flux Operator ResourceSet, Doku 4j. App-Vorlage im App-Repo unter deployment/preview/. postBuild: nur
@@ -895,3 +903,71 @@ spec:
       kind: HelmRelease
       name: minecraft
       namespace: minecraft-mittelerde
+---
+# oauth2-proxy gegen id.hummler.com (Realm hummler), schuetzt die Admin-Tools (Doku gitops-karibik.md 4n)
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: oauth2-proxy
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: prometheus-operator-crds
+    - name: longhorn
+    - name: traefik
+    - name: cluster-issuer
+    - name: keycloak-id-config
+  path: ./infrastructure/karibik/oauth2-proxy
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: oauth2-proxy
+      namespace: oauth2-proxy
+---
+# Dependency-Track, Umzug von captain-kube (Doku gitops-karibik.md 4n)
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dtrack
+  namespace: flux-system
+spec:
+  timeout: 10m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: longhorn
+    - name: traefik
+    - name: cluster-issuer
+    - name: cloudnative-pg-cluster
+    - name: keycloak-id-config
+  path: ./infrastructure/karibik/dtrack
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: dtrack
+      namespace: dtrack
