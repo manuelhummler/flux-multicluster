@@ -1,0 +1,59 @@
+# karibik: Haupt-Host dtrack.hummler.com, OIDC gegen id.hummler.com (Realm hummler), DB im CNPG-Cluster.
+# HelmRelease-Values sind JSON: Listen (extraEnv) werden komplett ersetzt, daher hier vollstaendig.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dtrack
+  namespace: dtrack
+spec:
+  values:
+    ingress:
+      hostname: dtrack.hummler.com
+      tls:
+        - hosts:
+            - dtrack.hummler.com
+          secretName: dtrack-tls
+    frontend:
+      extraEnv:
+        - name: "OIDC_CLIENT_ID"
+          value: dtrack
+        - name: "OIDC_ISSUER"
+          value: https://id.hummler.com/realms/hummler
+    apiServer:
+      persistentVolume:
+        # NVD-Spiegel allein belegt auf captain-kube 4,2 GB von 5 Gi
+        size: 10Gi
+      extraEnv:
+        - name: "ALPINE_DATABASE_MODE"
+          value: external
+        - name: "ALPINE_DATABASE_URL"
+          value: jdbc:postgresql://postgres-cluster-rw.cnpg-cluster:5432/dtrack
+        - name: "ALPINE_DATABASE_DRIVER"
+          value: org.postgresql.Driver
+        - name: "ALPINE_DATABASE_USERNAME"
+          valueFrom:
+            secretKeyRef:
+              key: username
+              name: dtrack-db
+        - name: "ALPINE_DATABASE_PASSWORD"
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: dtrack-db
+        # oidc
+        - name: "ALPINE_OIDC_ENABLED"
+          value: "true"
+        - name: "ALPINE_OIDC_CLIENT_ID"
+          value: dtrack
+        - name: "ALPINE_OIDC_ISSUER"
+          value: https://id.hummler.com/realms/hummler
+        - name: "ALPINE_OIDC_USERNAME_CLAIM"
+          value: preferred_username
+        - name: "ALPINE_OIDC_USER_PROVISIONING"
+          value: "true"
+        - name: "ALPINE_OIDC_TEAMS_CLAIM"
+          value: groups
+        - name: "ALPINE_OIDC_TEAMS_SYNCHRONIZATION"
+          value: "true"
+        - name: "ALPINE_OIDC_TEAMS_DEFAULT"
+          value: "Portfolio Managers"

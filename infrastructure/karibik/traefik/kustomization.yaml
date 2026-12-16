@@ -6,3 +6,4 @@ resources:
   - networkPolicy-minecraft.yaml
 patches:
   - path: patch-traefik.yaml
+  - path: patch-oauth-middleware.yaml

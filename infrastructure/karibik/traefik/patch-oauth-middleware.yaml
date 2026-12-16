@@ -1,0 +1,10 @@
+# karibik: Admin-Tools nur fuer die Gruppe kube-admins (Realm hummler auf id.hummler.com). Die Base verlangt
+# traefik-dashboard, die Gruppe gab es im alten Realm hopps nie.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: oauth-forwardauth-service
+spec:
+  forwardAuth:
+    address: "http://oauth2-proxy.oauth2-proxy/oauth2/auth?allowed_group=kube-admins"
+    trustForwardHeader: true

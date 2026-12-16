@@ -1,0 +1,73 @@
+# Client fuer oauth2-proxy auf karibik (auth-proxy.karibik.hummler.com), schuetzt die Admin-Tools per Traefik-
+# ForwardAuth. Vertraulich; das Secret steht gleich in oauth2-proxy-client-secret (hier) und in
+# karibik/oauth2-proxy/secrets/oauth2-proxy-secret-encrypted.env (client-secret).
+apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+kind: Client
+metadata:
+  name: oauth2-proxy
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientId: oauth2-proxy
+    name: oauth2-proxy (Admin-Tools karibik)
+    enabled: true
+    accessType: CONFIDENTIAL
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    implicitFlowEnabled: false
+    serviceAccountsEnabled: false
+    pkceCodeChallengeMethod: S256
+    rootUrl: https://auth-proxy.karibik.hummler.com
+    validRedirectUris:
+      - https://auth-proxy.karibik.hummler.com/oauth2/callback
+    validPostLogoutRedirectUris:
+      - https://auth-proxy.karibik.hummler.com/*
+    webOrigins:
+      - https://auth-proxy.karibik.hummler.com
+    clientSecretSecretRef:
+      name: oauth2-proxy-client-secret
+      key: client-secret
+---
+# aud=oauth2-proxy im Access Token (verlangt oauth2-proxy beim Pruefen des Tokens)
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: AudienceProtocolMapper
+metadata:
+  name: oauth2-proxy-audience
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: oauth2-proxy
+    name: aud
+    includedClientAudience: oauth2-proxy
+    addToAccessToken: true
+    addToIdToken: true
+---
+# Gruppen-Claim "groups" fuer allowed_groups (kube-admins)
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: GroupMembershipProtocolMapper
+metadata:
+  name: oauth2-proxy-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: oauth2-proxy
+    name: groups
+    claimName: groups
+    fullPath: false
+    addToAccessToken: true
+    addToIdToken: true
+    addToUserinfo: true
