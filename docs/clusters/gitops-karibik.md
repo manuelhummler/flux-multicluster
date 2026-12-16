@@ -2099,10 +2099,10 @@ Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Vol
 | Traefik-Änderung | Neue `ports` im karibik-Overlay (`patch-traefik.yaml`) und eine karibik-eigene Policy `allow-ingress-from-world-to-traefik-minecraft` (25565/25566). | Die Base-Policy öffnet nur 8000/8443. Der DaemonSet rollt dabei einmal durch (kurz, je Node), der hccm ergänzt die beiden Ports am LB. |
 | Cilium | default-deny, Traefik → Pod (25565 bzw. 25566), Egress `world` 80/443 (Mojang-Login, Server-Jars, Downloads aus dem Space `paf-minecraft`). | Viele wechselnde Hosts, FQDN-Listen lohnen nicht. |
 | Base | unverändert | captain-kube bekommt kein Helm-Upgrade. |
-| Test-Rollout | Beide Server starten auf karibik mit neuer PVC; `downloadWorldUrl` lädt dabei den alten Weltstand aus dem Space. Test: im Client `2.31.111.21:25565` bzw. `:25566` verbinden. | Prüft Ports, LB, Policies und Downloads, bevor die echten Welten kopiert werden. |
+| Test-Rollout | Vanilla startet auf karibik mit neuer PVC; `downloadWorldUrl` lädt dabei den alten Weltstand aus dem Space. Test: im Client `2.31.111.21:25565` verbinden. Mittelerde bleibt auf 0 (nur PVC, Service, Route); bei Bedarf kurz auf 1 für einen Test auf `:25566`. | Prüft Ports, LB, Policies und Downloads, bevor die echten Welten kopiert werden. |
 | Datentransfer | Im Fenster: Server auf captain-kube stoppen (`flux suspend`, `replicas 0`), dann per Hilfs-Pod `tar` von `/data` über den Mac (gleichzeitig lokales Backup) in die karibik-PVC (Server dort vorher auf 0). | 3,2 GB zusammen; die Übertragung über den Mac dauert je nach Upload einige Minuten, liefert aber das lokale Backup mit. |
 | DNS | **offen:** Unter welchem Namen verbinden sich die Spieler? Der Eintrag muss danach auf `2.31.111.21` zeigen (eigener A-Record, Wildcards `*.hopps.*`/`*.kube.hummler.com` nicht anfassen). | Über die Ingresses ist der Name nicht sichtbar. |
-| Mittelerde | **offen:** weiter betreiben oder (wie juno-care) ersatzlos entfernen? | Seit Wochen kein Login, braucht 6 GiB RAM auf karibik. |
+| Mittelerde | **Vorbereitet, aber abgeschaltet** (Entscheidung Manuel, 2026-12-16): Overlay, PVC, Entrypoint 25566 und Policies sind da, im karibik-Patch steht `replicaCount: 0`. Der Weltstand wird im Cutover trotzdem in die PVC kopiert. Einschalten: `replicaCount: 1` im Patch (oder Zeile löschen), Push. | Seit Wochen kein Login, braucht 6 GiB RAM auf karibik. So kostet der Server nichts, ist aber jederzeit mit aktuellem Stand startbar. |
 | Alte Instanz | Nach dem Cutover `replicaCount: 0` im captain-kube-Overlay, PVC bleibt bis Phase 4. | Rückfallebene. |
 
 ### Aufbau (Test-Rollout)
@@ -2120,7 +2120,7 @@ Datenbank, keine Abhängigkeit zu Keycloak oder Monitoring. Es zieht nur das Vol
 2. karibik: Kustomization + HelmRelease suspenden, Deployment auf 0.
 3. Hilfs-Pod auf captain-kube (PVC `minecraft-datadir`) → `tar` nach `~/Backups/minecraft-cutover-<datum>/<ns>-data.tar`;
    Hilfs-Pod auf karibik → `/data` leeren (außer `lost+found`), `tar` entpacken.
-4. karibik resumen, Deployment auf 1; Log auf `Done (…)! For help, type "help"` prüfen, im Client verbinden.
+4. karibik resumen, Deployment auf 1 (nur Vanilla; Mittelerde bleibt auf 0); Log auf `Done (…)! For help, type "help"` prüfen, im Client verbinden.
 5. DNS (Manuel) auf `2.31.111.21`.
 6. Commit: captain-kube-Overlay `replicaCount: 0`, HelmRelease dort resumen.
 
