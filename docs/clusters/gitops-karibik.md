@@ -2193,8 +2193,8 @@ oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossp
 | dtrack-Hosts | `dtrack.kube.hummler.com`, `dtrack.hopps.cloud`, `dtrack.hopps.app` | Haupt-Host `dtrack.hummler.com`; hopps-Hosts nach DNS-Umstellung |
 | dtrack-Login | Client `dtrack` (public), Gruppen-Claim `groups`, Mapping `dtrack_admins` → Administrators, `dtrack_users` → Portfolio Managers; 5 OIDC-User (GitHub-Login) | Client `dtrack` im Realm `hummler`; **vorerst nur Manuel** (User `hummli` im Realm `hummler`, Gruppe `dtrack_admins`), kein GitHub-Login (Entscheidung Manuel 2026-12-16) |
 | oauth2-proxy | `auth-proxy.kube.hummler.com`, Client `oauth2-proxy`, jeder User aus Realm `hopps` | `auth-proxy.karibik.hummler.com`, nur Gruppe `kube-admins` |
-| Admin-Tools | Longhorn, Traefik, Hubble, Prometheus, Alertmanager, pg-ui hinter Middleware `oauth-forwardauth-service` (`allowed_group=traefik-dashboard` – die Gruppe gab es im Realm nie) | Longhorn-UI, Traefik-Dashboard unter `*.karibik.hummler.com` (Manuel 2026-12-16), karibik-Patch `allowed_group=kube-admins`; pg-ui entfällt (Zalando nicht auf karibik), Hubble offen |
-| Grafana | kube-prometheus-stack 67.5.0, Client `grafana`, niemand hat eine Grafana-Rolle, keine PVC; Alertmanager-Receiver `null` | wird nicht umgezogen: Monitoring auf karibik wird in einem eigenen Vorhaben neu konzipiert (Manuel 2026-12-16); Grafana auf captain-kube fällt mit dem alten Keycloak weg |
+| Admin-Tools | Longhorn, Traefik, Hubble, Prometheus, Alertmanager, pg-ui hinter Middleware `oauth-forwardauth-service` (`allowed_group=traefik-dashboard` – die Gruppe gab es im Realm nie) | Longhorn-UI, Traefik-Dashboard unter `*.karibik.hummler.com` (Manuel 2026-12-16), karibik-Patch `allowed_group=kube-admins`; pg-ui entfällt (Zalando nicht auf karibik), Hubble-UI unter `hubble.karibik.hummler.com` (Abschnitt 4o) |
+| Grafana | kube-prometheus-stack 67.5.0, Client `grafana`, niemand hat eine Grafana-Rolle, keine PVC; Alertmanager-Receiver `null` | wird nicht umgezogen: Monitoring auf karibik neu aufgebaut (Abschnitt 4o); Grafana auf captain-kube fällt mit dem alten Keycloak weg |
 
 ### Entscheidungen
 
@@ -2234,6 +2234,108 @@ Prüfen: `kubectl --context karibik -n keycloak-id-config get managed`, `flux --
 6. Commit 2: Lösch-Patch des hopps-Ingress entfernen; captain-kube-Overlay dtrack auf 0.
 
 Rollback bis Schritt 5: captain-kube wieder hochskalieren.
+
+## 4o. Monitoring – neu aufgebaut (Design und Entscheidungen 2026-12-16)
+
+Auf captain-kube lief kube-prometheus-stack 67.5.0 mit Grafana, aber ohne eigene Dashboards, ohne
+Grafana-Rollen und mit Alertmanager-Receiver `null`: es hat nie jemand etwas erfahren. karibik bekommt
+deshalb ein von Grund auf neues Monitoring statt eines Umzugs. Das alte Setup auf captain-kube bleibt
+unangetastet und fällt mit dem Cluster weg.
+
+### Entscheidungen (Manuel 2026-12-16)
+
+| Thema | Entscheidung |
+|---|---|
+| Metriken | kube-prometheus-stack 96.4.0 (Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics), 30 Tage / max. 45 GB |
+| Logs | Loki 7.7.0 als SingleBinary (Dateisystem), 14 Tage, Sammler Grafana Alloy (DaemonSet). Promtail und loki-stack sind end-of-life |
+| Alarm-Kanal | Telegram über einen **eigenen** Bot (nicht den von Hermes) in einem eigenen Chat |
+| Totmannschalter | healthchecks.io: Alertmanager pingt jede Minute mit dem `Watchdog`-Alarm; bleibt der Ping aus, warnt healthchecks.io von außen |
+| Alarme | nur kuratierte Regeln mit `notify=telegram` (`monitoring/prometheus-rules.yaml`) plus eine kleine Auswahl der Chart-Regeln (Route in der HelmRelease); der Rest nur im UI |
+| Zugang | Grafana `grafana.karibik.hummler.com` mit Login über id.hummler.com, nur Gruppe `kube-admins` (wird Grafana-Admin); Prometheus, Alertmanager, Hubble-UI hinter oauth2-proxy (`kube-admins`) |
+| Hubble | Relay + UI unter `hubble.karibik.hummler.com`, Hubble-Metriken (dns, drop, tcp, flow, icmp, port-distribution) und Cilium-Agent/Operator-Metriken nach Prometheus |
+| PG-UI | entfällt: die postgres-operator-ui kennt nur Zalando, karibik nutzt CNPG. Zustand der CNPG-Cluster im Grafana-Dashboard „CloudNativePG" |
+| Platzierung | alles mit Zustand fest auf `barbossa-kube` (gibbs-kube ist beim RAM knapp); node-exporter und Alloy als DaemonSet auf beiden Nodes |
+| Speicher | StorageClass `longhorn-monitoring`: 1 Replik, `dataLocality: strict-local`, kein Backup (Daten sind wegwerfbar) |
+
+Erwarteter Bedarf: ca. 3–4 GiB RAM und 80 GiB Platte auf barbossa-kube.
+
+### Aufbau
+
+```
+infrastructure/karibik/monitoring/
+  helm-release-kube-prometheus-stack.yaml  # Prometheus, Alertmanager (Routen, Telegram-Template), Grafana (OIDC, Dashboards)
+  helm-release-loki.yaml / -alloy.yaml     # Logs
+  prometheus-rules.yaml                    # kuratierte Alarme: Nodes, Longhorn, CNPG, Zertifikate, Flux
+  serviceMonitor-flux-operator.yaml        # flux_resource_info (Ready-Status aller Flux-Ressourcen)
+  ciliumClusterwideNetworkPolicy.yaml      # Prometheus darf jeden Pod scrapen (enableDefaultDeny=false)
+  policies/                                # default-deny + Ausnahmen im Namespace monitoring
+  dashboards/flux.json                     # eigenes Dashboard; Community-Dashboards per gnetId in der HelmRelease
+  secrets/grafana-encrypted.yaml           # Grafana-Notzugang admin + OIDC-Client-Secret
+  secrets/alertmanager-receivers-encrypted.yaml  # Telegram-Token, Chat-ID, healthchecks-URL (PLATZHALTER)
+infrastructure/karibik/keycloak-id-config/client-grafana.yaml (+ client-secret-grafana-encrypted.yaml)
+infrastructure/karibik/cilium/helm-release.yaml   # Hubble Relay/UI, Metriken, Dashboards
+infrastructure/karibik/prometheus-operator-crds/  # CRDs auf 33.0.2 (passend zu Operator v0.95.2)
+```
+
+Netzwerk: Statt in jedem App-Namespace eine Ausnahme für Prometheus zu pflegen, erlaubt die
+`CiliumClusterwideNetworkPolicy allow-ingress-from-prometheus` den Zugriff von Prometheus auf alle Pods.
+Mit `enableDefaultDeny: false` schaltet sie bei Namespaces ohne eigene Policies (longhorn-system,
+cert-manager, cilium, flux-system …) **kein** default-deny ein.
+
+Dashboards in Grafana: Ordner „Plattform" (CloudNativePG, Longhorn, Traefik, cert-manager, Flux),
+„Cilium" (Agent, Operator, Hubble aus dem Cilium-Chart) und die Kubernetes-/Node-Dashboards des Charts.
+Logs: Grafana → Explore → Datenquelle „Loki", z. B. `{namespace="hermes"}`.
+
+### Schritt 1 – Telegram-Bot und healthchecks.io (Manuel, vor dem ersten echten Alarm)
+
+1. Bei [@BotFather](https://t.me/BotFather) `/newbot` (z. B. „karibik-alerts"), Token notieren.
+2. Den Bot in eine neue Gruppe „karibik Alarme" einladen (oder ihm direkt schreiben) und eine Nachricht
+   schicken. Chat-ID auslesen: `curl -s https://api.telegram.org/bot<TOKEN>/getUpdates` → `chat.id`
+   (Gruppen haben eine negative ID).
+3. Bei healthchecks.io einen Check anlegen: Period 1 Minute, Grace 10 Minuten, Benachrichtigung z. B. per
+   E-Mail oder Telegram-Integration. Ping-URL notieren (`https://hc-ping.com/<uuid>`).
+4. Werte eintragen und pushen:
+   ```bash
+   sops --config infrastructure/karibik/.sops.yaml infrastructure/karibik/monitoring/secrets/alertmanager-receivers-encrypted.yaml
+   ```
+   Alertmanager liest die Dateien bei jedem Versand neu; ein Neustart ist nicht nötig, sobald Flux das
+   Secret aktualisiert hat (kubelet synchronisiert gemountete Secrets nach ~1 Minute).
+
+Bis dahin stehen Platzhalter drin: Der Alertmanager läuft, meldet beim Versand aber Fehler
+(`AlertmanagerFailedToSendAlerts`, sichtbar im UI).
+
+### Schritt 2 – Rollout und Prüfung
+
+```bash
+flux --context karibik get kustomizations monitoring cilium keycloak-id-config prometheus-operator-crds
+kubectl --context karibik -n monitoring get pods,pvc -o wide        # alles auf barbossa-kube, PVCs Bound
+kubectl --context karibik -n cilium get pods -l k8s-app=hubble-relay
+```
+
+- `https://grafana.karibik.hummler.com` → Weiterleitung zu id.hummler.com, danach Admin. Notzugang:
+  `/login?disableAutoLogin`, Passwort per `sops -d infrastructure/karibik/monitoring/secrets/grafana-encrypted.yaml`.
+- `https://prometheus.karibik.hummler.com/targets`: alle Targets `UP`. Ein `DOWN` mit Timeout deutet auf
+  eine Netzwerk-Policy hin → in Hubble nach Drops von `monitoring/prometheus-kube-prometheus-stack-prometheus-0` suchen.
+- `https://alertmanager.karibik.hummler.com`: `Watchdog` aktiv; healthchecks.io zeigt „up".
+- Testalarm nach Telegram:
+  ```bash
+  kubectl --context karibik -n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -- \
+    amtool alert add Testalarm notify=telegram severity=warning --annotation=summary="Test von karibik" \
+    --alertmanager.url=http://localhost:9093
+  ```
+- `https://hubble.karibik.hummler.com`: Namespace wählen, Flows erscheinen.
+
+### Stolpersteine
+
+- **Cilium-Rollout:** Die geänderten Cilium-Values rollen den cilium-DaemonSet einmal neu aus (kurzer
+  Netzwerk-Hänger pro Node möglich). Bewusst so entschieden (Manuel 2026-12-16).
+- **Flux-Substitution:** Alloy-Config (`$1`), Prometheus-Regeln und das Flux-Dashboard tragen
+  `kustomize.toolkit.fluxcd.io/substitute: disabled`. In der kube-prometheus-stack-HelmRelease wird
+  `${DOMAIN}` ersetzt, deshalb dort keine weiteren `${…}`.
+- **controller-manager/scheduler/etcd** werden nicht gescrapt (kubeadm bindet sie an 127.0.0.1), ihre
+  Standardregeln sind aus. kube-proxy gibt es nicht (Cilium ersetzt ihn).
+- **Speicher wächst:** Prometheus begrenzt sich selbst auf 45 GB (`retentionSize`), Loki auf 14 Tage.
+  Für mehr Platz die PVC in der HelmRelease vergrößern (Longhorn erweitert online).
 
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 

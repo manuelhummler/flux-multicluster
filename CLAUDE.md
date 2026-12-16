@@ -74,7 +74,7 @@ Key infrastructure components managed in this repo:
 - **Storage**: Longhorn, MinIO
 - **Databases**: PostgreSQL (postgres-operator + CloudNative-PG), MariaDB (mariadb-operator)
 - **Security**: cert-manager, Keycloak, Vaultwarden, oauth2-proxy
-- **Monitoring**: kube-prometheus-stack, loki-stack, metrics-server
+- **Monitoring**: kube-prometheus-stack, loki-stack, metrics-server (captain-kube); karibik neu aufgebaut: kube-prometheus-stack, Loki + Alloy, Alarme per Telegram, Totmannschalter healthchecks.io, Grafana `grafana.karibik.hummler.com` über id.hummler.com, Hubble-UI (see `docs/clusters/gitops-karibik.md` section 4o)
 - **Other**: Kubernetes Dashboard, Dependency-Track, Kimai (Apicurio Studio/Registry am 2026-12-16 entfernt)
 - **AI**: Hermes Agent (karibik only, `hermes.hummler.com`; see `docs/clusters/gitops-karibik.md` section 4e)
 - **AI memory**: Hindsight (karibik only, `hindsight.hummler.com`, Postgres in CNPG; Hermes memory provider; one API key and Postgres schema per user via `StaticKeysTenantExtension`, second user `hoppler` reaches it from outside at `hindsight-hoppler.hummler.com`; see `docs/clusters/gitops-karibik.md` section 4g)

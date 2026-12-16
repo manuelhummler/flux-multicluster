@@ -99,8 +99,15 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
+  # ServiceMonitors (Cilium/Hubble-Metriken) brauchen die CRDs, hubble.${DOMAIN} die Substitution
+  dependsOn:
+    - name: prometheus-operator-crds
   path: ./infrastructure/karibik/cilium
   prune: true
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
   healthChecks:
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
@@ -739,6 +746,10 @@ spec:
       kind: Client
       name: dtrack
       namespace: keycloak-id-config
+    - apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+      kind: Client
+      name: grafana
+      namespace: keycloak-id-config
 ---
 # beg-previews: Preview-Umgebungen pro MR (+ main) fuer gitlab.com einfach-genossenschaft/beg-verwaltung per
 # Flux Operator ResourceSet, Doku 4j. App-Vorlage im App-Repo unter deployment/preview/. postBuild: nur
@@ -971,3 +982,46 @@ spec:
       kind: HelmRelease
       name: dtrack
       namespace: dtrack
+---
+# Monitoring (Doku gitops-karibik.md 4o): kube-prometheus-stack, Loki, Alloy, Alarme nach Telegram
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monitoring
+  namespace: flux-system
+spec:
+  timeout: 15m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: prometheus-operator-crds
+    - name: longhorn
+    - name: traefik
+    - name: cluster-issuer
+    - name: oauth2-proxy
+    - name: keycloak-id-config
+  path: ./infrastructure/karibik/monitoring
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: kube-prometheus-stack
+      namespace: monitoring
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: loki
+      namespace: monitoring
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: alloy
+      namespace: monitoring

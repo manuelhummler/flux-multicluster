@@ -29,9 +29,56 @@ spec:
   values:
     cni:
       chainingMode: portmap
+    # Hubble (Netzwerk-Beobachtung), Doku gitops-karibik.md 4o: Relay + UI unter hubble.${DOMAIN} hinter
+    # oauth2-proxy (kube-admins), Hubble-Metriken fuer Prometheus. TLS bleibt aus wie bisher (Relay spricht
+    # Klartext mit den Agents, alles cluster-intern).
     hubble:
       tls:
         enabled: false
+      relay:
+        enabled: true
+        nodeSelector:
+          kubernetes.io/hostname: barbossa-kube
+      ui:
+        enabled: true
+        nodeSelector:
+          kubernetes.io/hostname: barbossa-kube
+        ingress:
+          enabled: true
+          className: traefik
+          annotations:
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+            traefik.ingress.kubernetes.io/router.middlewares: traefik-oauth-forwardauth@kubernetescrd,traefik-oauth-forwardauth-service@kubernetescrd
+          hosts:
+            - hubble.${DOMAIN}
+          tls:
+            - secretName: hubble-ui-tls
+              hosts:
+                - hubble.${DOMAIN}
+      metrics:
+        enabled:
+          - dns
+          - drop
+          - tcp
+          - flow
+          - icmp
+          - port-distribution
+        serviceMonitor:
+          enabled: true
+        dashboards:
+          enabled: true
+          annotations:
+            grafana_folder: Cilium
+    # Metriken von Cilium-Agent und -Operator fuer Prometheus, mit den Dashboards aus dem Chart
+    prometheus:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+    dashboards:
+      enabled: true
+      annotations:
+        grafana_folder: Cilium
     ipam:
       operator:
         clusterPoolIPv4PodCIDRList: 172.22.0.0/16
@@ -40,3 +87,11 @@ spec:
     kubeProxyReplacement: true
     operator:
       replicas: 1
+      prometheus:
+        enabled: true
+        serviceMonitor:
+          enabled: true
+      dashboards:
+        enabled: true
+        annotations:
+          grafana_folder: Cilium

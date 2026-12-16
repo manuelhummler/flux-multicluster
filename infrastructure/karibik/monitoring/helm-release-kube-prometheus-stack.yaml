@@ -1,0 +1,369 @@
+# Metriken + Alerting auf karibik: Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics.
+# Eigenstaendig (nicht ../../base/apps/kube-prometheus-stack): die Base ist captain-kube-spezifisch (alte
+# Chart-Version, Keycloak-Realm hopps, Linkerd-Dashboards). Doku: docs/clusters/gitops-karibik.md, Abschnitt 4o.
+#
+# Platzierung: alles mit Zustand fest auf barbossa-kube (gibbs-kube ist beim RAM knapp), nur die DaemonSets
+# (node-exporter) laufen auf beiden Nodes.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 10m
+  timeout: 10m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 96.4.0
+      reconcileStrategy: ChartVersion
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+      interval: 60m
+  install:
+    crds: Skip
+  upgrade:
+    crds: Skip
+  values:
+    # CRDs kommen aus der Kustomization prometheus-operator-crds
+    crds:
+      enabled: false
+
+    # kubeadm bindet controller-manager, scheduler und etcd an 127.0.0.1, kube-proxy ersetzt Cilium:
+    # nicht scrapen, sonst feuern die *Down-Alarme dauerhaft.
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeProxy:
+      enabled: false
+
+    defaultRules:
+      create: true
+      rules:
+        etcd: false
+        kubeControllerManager: false
+        kubeSchedulerAlerting: false
+        kubeSchedulerRecording: false
+        kubeProxy: false
+        windows: false
+
+    # ---------------------------------------------------------------------------------------------------------
+    # Alertmanager: Telegram fuer die kuratierten Alarme, healthchecks.io als Totmannschalter (Watchdog),
+    # alles andere nur im UI. Zugangsdaten als Dateien aus dem Secret alertmanager-receivers
+    # (secrets/alertmanager-receivers-encrypted.yaml).
+    # ---------------------------------------------------------------------------------------------------------
+    alertmanager:
+      config:
+        global:
+          resolve_timeout: 5m
+        inhibit_rules:
+          - source_matchers:
+              - severity = critical
+            target_matchers:
+              - severity =~ warning|info
+            equal:
+              - namespace
+              - alertname
+          - source_matchers:
+              - severity = warning
+            target_matchers:
+              - severity = info
+            equal:
+              - namespace
+              - alertname
+          - source_matchers:
+              - alertname = InfoInhibitor
+            target_matchers:
+              - severity = info
+            equal:
+              - namespace
+          - target_matchers:
+              - alertname = InfoInhibitor
+        route:
+          receiver: "null"
+          group_by:
+            - alertname
+            - namespace
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 12h
+          routes:
+            # Totmannschalter: Watchdog feuert immer; healthchecks.io schlaegt Alarm, wenn der Ping ausbleibt.
+            - receiver: healthchecks
+              matchers:
+                - alertname = "Watchdog"
+              group_wait: 0s
+              group_interval: 1m
+              repeat_interval: 1m
+            # Eigene Regeln (prometheus-rules.yaml) tragen notify=telegram
+            - receiver: telegram
+              matchers:
+                - notify = "telegram"
+            # Ausgewaehlte Standardregeln des Charts, auf die man reagieren sollte
+            - receiver: telegram
+              matchers:
+                - alertname =~ "KubePodCrashLooping|KubeNodeNotReady|KubeNodeUnreachable|KubePersistentVolumeFillingUp|KubePersistentVolumeErrors|NodeFilesystemAlmostOutOfSpace|NodeFilesystemFilesFillingUp|AlertmanagerFailedToSendAlerts|PrometheusRuleFailures|PrometheusNotConnectedToAlertmanagers"
+        receivers:
+          - name: "null"
+          - name: telegram
+            telegram_configs:
+              - bot_token_file: /etc/alertmanager/secrets/alertmanager-receivers/telegram-bot-token
+                chat_id_file: /etc/alertmanager/secrets/alertmanager-receivers/telegram-chat-id
+                parse_mode: HTML
+                send_resolved: true
+                message: '{{ template "telegram.karibik.message" . }}'
+          - name: healthchecks
+            webhook_configs:
+              - url_file: /etc/alertmanager/secrets/alertmanager-receivers/healthchecks-url
+                send_resolved: false
+        templates:
+          - /etc/alertmanager/config/*.tmpl
+      templateFiles:
+        telegram.tmpl: |-
+          {{ define "telegram.karibik.message" -}}
+          {{ range .Alerts -}}
+          {{ if eq .Status "firing" }}🔥{{ else }}✅{{ end }} <b>{{ .Labels.alertname }}</b> (karibik{{ with .Labels.namespace }}, {{ . }}{{ end }})
+          {{ with .Annotations.summary }}{{ . }}{{ else }}{{ .Annotations.description }}{{ end }}
+          {{ end -}}
+          {{- end }}
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          # nur Gruppe kube-admins (oauth2-proxy auf auth-proxy.karibik.hummler.com)
+          traefik.ingress.kubernetes.io/router.middlewares: traefik-oauth-forwardauth@kubernetescrd,traefik-oauth-forwardauth-service@kubernetescrd
+        hosts:
+          - alertmanager.${DOMAIN}
+        tls:
+          - hosts:
+              - alertmanager.${DOMAIN}
+            secretName: alertmanager-tls
+      alertmanagerSpec:
+        externalUrl: https://alertmanager.${DOMAIN}
+        secrets:
+          - alertmanager-receivers
+        retention: 120h
+        nodeSelector:
+          kubernetes.io/hostname: barbossa-kube
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+          limits:
+            memory: 128Mi
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: longhorn-monitoring
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 1Gi
+
+    # ---------------------------------------------------------------------------------------------------------
+    # Grafana: Login nur ueber id.hummler.com (Realm hummler, Client "grafana" aus keycloak-id-config),
+    # nur Gruppe kube-admins (wird Grafana-Admin). Lokaler admin aus Secret grafana-admin als Notzugang
+    # (https://grafana.karibik.hummler.com/login?disableAutoLogin). Keine PVC: Datenquellen und Dashboards
+    # kommen komplett aus dem Repo.
+    # ---------------------------------------------------------------------------------------------------------
+    grafana:
+      testFramework:
+        enabled: false
+      nodeSelector:
+        kubernetes.io/hostname: barbossa-kube
+      resources:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          memory: 512Mi
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
+      # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+      envFromSecret: grafana-oauth
+      defaultDashboardsTimezone: browser
+      grafana.ini:
+        server:
+          domain: grafana.${DOMAIN}
+          root_url: https://grafana.${DOMAIN}
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+          check_for_plugin_updates: false
+        users:
+          allow_sign_up: false
+        auth:
+          oauth_allow_insecure_email_lookup: false
+          signout_redirect_url: https://id.hummler.com/realms/hummler/protocol/openid-connect/logout?client_id=grafana&post_logout_redirect_uri=https%3A%2F%2Fgrafana.${DOMAIN}%2Flogin
+        auth.generic_oauth:
+          enabled: true
+          name: id.hummler.com
+          auto_login: true
+          allow_sign_up: true
+          client_id: grafana
+          scopes: openid profile email
+          use_pkce: true
+          auth_url: https://id.hummler.com/realms/hummler/protocol/openid-connect/auth
+          token_url: https://id.hummler.com/realms/hummler/protocol/openid-connect/token
+          api_url: https://id.hummler.com/realms/hummler/protocol/openid-connect/userinfo
+          login_attribute_path: preferred_username
+          email_attribute_path: email
+          name_attribute_path: name
+          groups_attribute_path: groups
+          allowed_groups: kube-admins
+          role_attribute_path: contains(groups[*], 'kube-admins') && 'Admin' || 'None'
+          role_attribute_strict: true
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+        hosts:
+          - grafana.${DOMAIN}
+        tls:
+          - hosts:
+              - grafana.${DOMAIN}
+            secretName: grafana-tls
+      sidecar:
+        dashboards:
+          enabled: true
+          searchNamespace: ALL
+          # Ordner per Annotation grafana_folder an der ConfigMap (dashboards/, Cilium-Chart)
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true
+        datasources:
+          enabled: true
+      additionalDataSources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki.monitoring.svc:3100
+          jsonData:
+            maxLines: 1000
+      # Community-Dashboards von grafana.com (gnetId), beim Start heruntergeladen
+      dashboardProviders:
+        dashboardproviders.yaml:
+          apiVersion: 1
+          providers:
+            - name: plattform
+              orgId: 1
+              folder: Plattform
+              type: file
+              disableDeletion: true
+              editable: false
+              options:
+                path: /var/lib/grafana/dashboards/plattform
+      dashboards:
+        plattform:
+          cloudnative-pg:
+            gnetId: 20417
+            revision: 5
+            datasource:
+              - name: DS_PROMETHEUS
+                value: Prometheus
+          longhorn:
+            gnetId: 16888
+            revision: 14
+            datasource:
+              - name: DS_PROMETHEUS
+                value: Prometheus
+          traefik:
+            gnetId: 17346
+            revision: 9
+            datasource:
+              - name: DS_PROMETHEUS
+                value: Prometheus
+          cert-manager:
+            gnetId: 20842
+            revision: 3
+            datasource:
+              - name: DS_PROMETHEUS
+                value: Prometheus
+
+    kube-state-metrics:
+      nodeSelector:
+        kubernetes.io/hostname: barbossa-kube
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+
+    prometheus-node-exporter:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          memory: 64Mi
+
+    prometheusOperator:
+      nodeSelector:
+        kubernetes.io/hostname: barbossa-kube
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+      admissionWebhooks:
+        patch:
+          nodeSelector:
+            kubernetes.io/hostname: barbossa-kube
+
+    # ---------------------------------------------------------------------------------------------------------
+    # Prometheus: sammelt alle ServiceMonitors/PodMonitors/Rules im Cluster ein (nicht nur die mit Release-Label),
+    # 30 Tage bzw. max. 45 GB auf longhorn-monitoring.
+    # ---------------------------------------------------------------------------------------------------------
+    prometheus:
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.middlewares: traefik-oauth-forwardauth@kubernetescrd,traefik-oauth-forwardauth-service@kubernetescrd
+        hosts:
+          - prometheus.${DOMAIN}
+        tls:
+          - hosts:
+              - prometheus.${DOMAIN}
+            secretName: prometheus-tls
+      prometheusSpec:
+        externalUrl: https://prometheus.${DOMAIN}
+        nodeSelector:
+          kubernetes.io/hostname: barbossa-kube
+        retention: 30d
+        retentionSize: 45GB
+        resources:
+          requests:
+            cpu: 300m
+            memory: 1536Mi
+          limits:
+            memory: 4Gi
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        probeSelectorNilUsesHelmValues: false
+        scrapeConfigSelectorNilUsesHelmValues: false
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: longhorn-monitoring
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 50Gi
