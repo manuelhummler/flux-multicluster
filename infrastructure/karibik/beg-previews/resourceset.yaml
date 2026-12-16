@@ -143,7 +143,8 @@ spec:
             fluxcd.controlplane.io/copyFrom: "beg-previews/registry-pull"
         type: kubernetes.io/dockerconfigjson
         ---
-        # Obergrenze einer Preview. Soll (Requests/Limits aus deployment/preview/app): ~1,2 CPU / 2,5 Gi angefordert,
+        # Obergrenze einer Preview. Soll (Requests/Limits aus deployment/preview/app): ~1,2 CPU / 1,5 Gi angefordert
+        # (Backend-Request per Plattform-Patch auf 1 Gi gesenkt, siehe Schritt flux),
         # ~4,5 CPU / 4,7 Gi Limit; Recreate-Rollouts, also keine Doppelbelegung.
         # pods/services: 6 App-Workloads (backend, db, mail, portal, crm-web, property-web) plus je Host ein
         # cert-manager-Solver (Pod + Service) fuer HTTP-01 bei 4 Hosts, dazu etwas Reserve.
@@ -236,6 +237,27 @@ spec:
                 - op: add
                   path: /spec/template/spec/priorityClassName
                   value: beg-preview
+                # gibbs-kube ist klein (4 CPU / 7,5 Gi) und traegt die Control-Plane: Previews bevorzugt auf
+                # barbossa-kube. Nur "preferred", damit eine Preview bei vollem barbossa trotzdem startet.
+                - op: add
+                  path: /spec/template/spec/affinity
+                  value:
+                    nodeAffinity:
+                      preferredDuringSchedulingIgnoredDuringExecution:
+                        - weight: 100
+                          preference:
+                            matchExpressions:
+                              - key: kubernetes.io/hostname
+                                operator: NotIn
+                                values: ["gibbs-kube"]
+            # Backend braucht ~0,9 Gi (JVM), forderte aber 2 Gi an; das Limit (3 Gi) bleibt unveraendert
+            - target:
+                kind: Deployment
+                name: backend
+              patch: |
+                - op: add
+                  path: /spec/template/spec/containers/0/resources/requests/memory
+                  value: 1Gi
           postBuild:
             substitute:
               PREVIEW_ID: "<< $id >>"

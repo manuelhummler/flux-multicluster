@@ -5,6 +5,8 @@ metadata:
 spec:
   name: apicurio-studio
   owner: apicurio-studio
+  # leer und ungenutzt: Datenbank droppen. CR erst nach dem Drop entfernen.
+  ensure: absent
   cluster:
     name: postgres-cluster
   encoding: UTF8
@@ -16,6 +18,8 @@ metadata:
 spec:
   name: apicurio-registry
   owner: apicurio-registry
+  # leer und ungenutzt: Datenbank droppen. CR erst nach dem Drop entfernen.
+  ensure: absent
   cluster:
     name: postgres-cluster
   encoding: UTF8

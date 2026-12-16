@@ -33,7 +33,7 @@ spec:
             - port: "8000"
             - port: "5432"
 ---
-# Apps aus anderen Namespaces (keycloak, dtrack, vaultwarden, apicurio) erreichen Postgres
+# Apps aus anderen Namespaces (keycloak, dtrack, vaultwarden) erreichen Postgres
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

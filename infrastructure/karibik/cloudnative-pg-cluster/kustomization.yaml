@@ -17,15 +17,7 @@ secretGenerator:
     envs:
       - secrets/digitalocean-s3-encrypted.env
   # Rollen-Passwoerter (username/password). Dieselben Dateien werden spaeter in den
-  # App-Overlays (keycloak, dtrack, vaultwarden, apicurio) als DB-Secret eingebunden.
-  - name: apicurio-studio-secret
-    type: kubernetes.io/basic-auth
-    envs:
-      - secrets/apicurio-studio-encrypted.env
-  - name: apicurio-registry-secret
-    type: kubernetes.io/basic-auth
-    envs:
-      - secrets/apicurio-registry-encrypted.env
+  # App-Overlays (keycloak, dtrack, vaultwarden) als DB-Secret eingebunden.
   - name: keycloak-secret
     type: kubernetes.io/basic-auth
     envs:
