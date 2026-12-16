@@ -18,10 +18,6 @@ secretGenerator:
       - secrets/digitalocean-s3-encrypted.env
   # Rollen-Passwoerter (username/password). Dieselben Dateien werden spaeter in den
   # App-Overlays (keycloak, dtrack, vaultwarden) als DB-Secret eingebunden.
-  - name: keycloak-secret
-    type: kubernetes.io/basic-auth
-    envs:
-      - secrets/keycloak-encrypted.env
   - name: dtrack-secret
     type: kubernetes.io/basic-auth
     envs:

@@ -25,11 +25,9 @@ spec:
         ensure: absent
       - name: apicurio-registry
         ensure: absent
+      # Test-Kopie des alten Keycloak entfallen (2026-12-16), DB bereits gedroppt. Erst nach dem Drop aus der Liste nehmen.
       - name: keycloak
-        login: true
-        comment: keycloak user (Test-Kopie des alten Keycloak, DB wird entfernt, Rolle danach absent)
-        passwordSecret:
-          name: keycloak-secret
+        ensure: absent
       # Keycloak "id" (id.hummler.com, Neuaufbau 2026-12-16)
       - name: keycloak-id
         login: true
