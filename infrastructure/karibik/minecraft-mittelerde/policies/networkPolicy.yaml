@@ -1,0 +1,38 @@
+# Cilium-Policies fuer den Minecraft-Server (Doku 4l). Grundlage: default-deny (alles zu ausser DNS).
+# Pod-Label app=minecraft (Chart). Container-Port 25566: das Chart setzt SERVER_PORT=servicePort.
+
+# Traefik -> Minecraft
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-to-minecraft-from-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app: minecraft
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "25566"
+---
+# Minecraft -> Internet: Mojang-Login (onlineMode), Server-Jars und Libraries, Welt-/Modpack-Download aus
+# dem DigitalOcean-Space paf-minecraft. Viele wechselnde Hosts, daher world auf 80/443.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-minecraft-to-world
+spec:
+  endpointSelector:
+    matchLabels:
+      app: minecraft
+  egress:
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "80"
+            - port: "443"
