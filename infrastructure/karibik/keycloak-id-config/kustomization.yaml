@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Inhalt der Keycloak-Instanz id (id.hummler.com) als Crossplane-Ressourcen (provider-keycloak, namespaced),
+# siehe docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md. Hier laufen keine Pods.
+namespace: keycloak-id-config
+resources:
+  - namespace.yaml
+  - provider-config.yaml
+  # Bearbeiten: sops --config infrastructure/karibik/.sops.yaml <datei>
+  - provider-secret-encrypted.yaml
+  - admin-user-secrets-encrypted.yaml
+  - realm-hummler.yaml
+  - admin-user.yaml
