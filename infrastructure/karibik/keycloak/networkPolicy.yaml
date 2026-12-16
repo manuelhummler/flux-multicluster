@@ -62,6 +62,26 @@ spec:
             - port: "8080"
             - port: "9000"
 ---
+# Crossplane provider-keycloak -> Keycloak (Admin-API; Gegenstueck in karibik/crossplane-providers/networkPolicy.yaml).
+# Verwaltet den Inhalt der Instanz id (karibik/keycloak-id-config).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-crossplane-to-keycloak
+spec:
+  endpointSelector:
+    matchLabels:
+      app: keycloak
+      app.kubernetes.io/component: server
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            pkg.crossplane.io/provider: provider-keycloak
+            io.kubernetes.pod.namespace: crossplane-system
+      toPorts:
+        - ports:
+            - port: "8080"
+---
 # JGroups zwischen den Keycloak-Instanzen (Cluster-Cache, erst relevant ab instances: 2)
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -131,8 +151,7 @@ spec:
             - port: "5432"
 ---
 # Kein Egress ins Internet: kein aktiver Identity-Provider, kein SMTP, kein LDAP.
-# (Der Realm "hopps" hat in der DB noch einen alten identity_provider-Eintrag – nach dem Umzug in der
-# Admin-Konsole entfernen. Wird wieder einer gebraucht: Egress per toFQDNs auf den Provider-Host, Port 443.)
+# (Wird einer gebraucht, z. B. GitHub-Login im Realm hummler: Egress per toFQDNs auf den Provider-Host, Port 443.)
 ---
 # Operator -> kube-apiserver (Watches/Reconcile) und -> Keycloak-Pods
 apiVersion: cilium.io/v2

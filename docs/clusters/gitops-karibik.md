@@ -301,6 +301,14 @@ Diagnose: `hubble observe --to-namespace <ns> --port <webhook-port>` auf dem Cil
 
 ### Keycloak: Operator statt Bitnami-Chart (Entscheidung 2026-11-06)
 
+> **Neuausrichtung 2026-12-16:** Das alte Keycloak (captain-kube, `auth.kube.hummler.com`, Realm `hopps`) wird
+> **nicht** migriert. Stattdessen Neuaufbau als Instanz `id` unter `id.hummler.com` (Realm `hummler`), Inhalt
+> deklarativ per Crossplane + provider-keycloak. Die Test-Instanz `keycloak` (`auth.karibik.hummler.com`) und ihre
+> DB sind entfernt; Schritt A/B unten sind damit hinfällig und bleiben nur als Historie stehen. Design:
+> [2026-12-16-keycloak-id-crossplane-design.md](../superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md).
+> dtrack, oauth2-proxy und Grafana auf captain-kube bleiben bis zu ihrem Umzug am alten Keycloak.
+
+
 captain-kube betreibt Keycloak 26.3.1 über das Bitnami-Chart (`base/apps/keycloak`). Das Image
 `docker.io/bitnami/keycloak:26.3.1-debian-12-r1` existiert dort **nicht mehr** – Bitnami hat 2025 den
 Katalog geleert, alte Tags liegen nur noch unter `bitnamilegacy/` (eingefroren, keine Updates). Auf

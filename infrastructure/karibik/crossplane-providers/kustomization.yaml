@@ -3,3 +3,4 @@ kind: Kustomization
 # Crossplane-Provider auf karibik. Provider und DeploymentRuntimeConfig sind cluster-weit (kein Namespace).
 resources:
   - provider-keycloak.yaml
+  - networkPolicy.yaml

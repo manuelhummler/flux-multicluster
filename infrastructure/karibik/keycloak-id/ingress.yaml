@@ -1,0 +1,25 @@
+# Eigener Traefik-Ingress mit cert-manager. Service vom Operator: <cr-name>-service, Port 8080.
+# DNS: *.hummler.com zeigt per Wildcard auf karibik, kein eigener Eintrag noetig.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: id-keycloak
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: id.hummler.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: id-service
+                port:
+                  number: 8080
+  tls:
+    - hosts:
+        - id.hummler.com
+      secretName: id-keycloak-tls

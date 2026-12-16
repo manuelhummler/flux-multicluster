@@ -30,9 +30,10 @@ spec:
       requests:
         cpu: 100m
         memory: 256Mi
+      # Gemessen 2026-12-16 nach dem Start: ~380Mi, CPU am Limit waehrend Provider-Installation
       limits:
-        cpu: 500m
-        memory: 512Mi
+        cpu: "1"
+        memory: 1Gi
     resourcesRBACManager:
       requests:
         cpu: 50m

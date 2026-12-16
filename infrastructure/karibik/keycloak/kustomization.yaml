@@ -1,21 +1,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Keycloak auf karibik ueber den offiziellen Operator (Phase 2), siehe docs/clusters/gitops-karibik.md.
-# Bewusst KEIN Bezug auf base/apps/keycloak: das ist das Bitnami-Chart von captain-kube, dessen
-# Image-Tags aus docker.io/bitnami verschwunden sind (nur noch bitnamilegacy, ohne Updates).
+# Namespace-weite Cilium-Policies fuer alle Keycloak-Instanzen im Namespace keycloak (id, beg, pro-makler).
+# Die fruehere Instanz "keycloak" (Test-Kopie des alten Keycloak von captain-kube unter auth.karibik.hummler.com)
+# ist am 2026-12-16 entfallen: Neuaufbau als Instanz "id" (karibik/keycloak-id), siehe
+# docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md.
 namespace: keycloak
 resources:
-  - keycloak.yaml
-  - ingress.yaml
   - networkPolicy.yaml
   - ../../base/ciliumNetworkPolicy
   # HTTP-01-Solver von cert-manager muss hinter default-deny von Traefik erreichbar sein (8089)
   - ../../base/ciliumNetworkPolicy/allow-acme.yaml
-generatorOptions:
-  disableNameSuffixHash: true
-secretGenerator:
-  # DB-Zugang: dieselbe SOPS-Datei wie die CNPG-Rolle (username/password) – Rezept aus Phase 1
-  - name: keycloak-db
-    type: kubernetes.io/basic-auth
-    envs:
-      - ../cloudnative-pg-cluster/secrets/keycloak-encrypted.env

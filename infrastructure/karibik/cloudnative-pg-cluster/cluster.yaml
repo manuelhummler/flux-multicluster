@@ -27,9 +27,15 @@ spec:
         ensure: absent
       - name: keycloak
         login: true
-        comment: keycloak user (vorher Zalando postgres-cluster)
+        comment: keycloak user (Test-Kopie des alten Keycloak, DB wird entfernt, Rolle danach absent)
         passwordSecret:
           name: keycloak-secret
+      # Keycloak "id" (id.hummler.com, Neuaufbau 2026-12-16)
+      - name: keycloak-id
+        login: true
+        comment: keycloak id.hummler.com user
+        passwordSecret:
+          name: keycloak-id-secret
       - name: dtrack
         login: true
         comment: dependency-track user (vorher Zalando postgres-cluster)

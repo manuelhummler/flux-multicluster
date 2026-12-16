@@ -1,0 +1,22 @@
+# Egress der Provider-Pods im Namespace crossplane-system (default-deny kommt aus base/apps/crossplane).
+
+# provider-keycloak -> Keycloak-Pods (Admin-API, intern per Service <cr-name>-service:8080).
+# Gegenstueck: allow-ingress-from-crossplane-to-keycloak in karibik/keycloak/networkPolicy.yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-from-provider-keycloak-to-keycloak
+  namespace: crossplane-system
+spec:
+  endpointSelector:
+    matchLabels:
+      pkg.crossplane.io/provider: provider-keycloak
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: keycloak
+            app.kubernetes.io/component: server
+            io.kubernetes.pod.namespace: keycloak
+      toPorts:
+        - ports:
+            - port: "8080"
