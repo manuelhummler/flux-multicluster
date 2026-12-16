@@ -27,8 +27,7 @@ Manuel hat am 2026-12-16 entschieden:
 
 **Nicht-Ziele**
 - Kein Umzug von Realm `hopps`, seinen Clients und Usern.
-- Keine Änderung an Apps, die heute am alten Keycloak hängen (dtrack, oauth2-proxy, Grafana auf captain-kube,
-  hopps-Apps). Sie laufen weiter gegen `auth.kube.hummler.com`; ihr Umzug auf `id.hummler.com` ist je App ein
+- Keine Änderung an Apps, die heute am alten Keycloak hängen (dtrack, oauth2-proxy, Grafana auf captain-kube). Sie laufen weiter gegen `auth.kube.hummler.com`; ihr Umzug auf `id.hummler.com` ist je App ein
   eigener Schritt (siehe 7).
 - Keine Änderung an den Instanzen `beg` und `pro-makler`; die beg-Preview-Clients bleiben `KeycloakOIDCClient`.
 - Kein GitHub-Identity-Provider, kein SMTP, kein Internet-Egress für Keycloak.
@@ -44,7 +43,9 @@ Manuel hat am 2026-12-16 entschieden:
 
 - captain-kube: Keycloak 26.3.1 (Bitnami), produktiv für `auth.kube.hummler.com`, `auth.hopps.cloud`,
   `auth.hopps.app`, Issuer `https://auth.kube.hummler.com/realms/hopps`. Image nur noch im Node-Cache.
-  Abhängig: dtrack, oauth2-proxy, Grafana (alle captain-kube), hopps-Apps.
+  Abhängig: dtrack, oauth2-proxy, Grafana (alle captain-kube). Die hopps-Umgebungen haben ein eigenes Keycloak
+  auf dem hopps-Cluster (Issuer `https://id.hopps.cloud/realms/hopps`, `https://id.dev.hopps.cloud/realms/hopps`);
+  der Client `hopps` im zentralen Realm ist vermutlich ein Überbleibsel.
 - karibik: Keycloak Operator 26.8.2 im Namespace `keycloak` mit drei Instanzen: `keycloak` (Test-Kopie des alten
   Keycloak vom 2026-11-08 unter `auth.karibik.hummler.com`, DB `keycloak`), `beg`, `pro-makler`. Die
   Cilium-Policies in `infrastructure/karibik/keycloak/networkPolicy.yaml` gelten für alle Instanzen im Namespace.
@@ -152,7 +153,7 @@ Rollback: PRs zurücknehmen.
 
 ## 7. Folgen für bestehende Abhängigkeiten
 
-- **dtrack, oauth2-proxy, Grafana (captain-kube) und hopps-Apps** bleiben am alten Keycloak
+- **dtrack, oauth2-proxy, Grafana (captain-kube)** bleiben am alten Keycloak
   `auth.kube.hummler.com`, Realm `hopps`. Durch diesen Schritt bricht nichts.
 - Umzug je App später: Client im Realm `hummler` per Crossplane anlegen, Issuer der App auf
   `https://id.hummler.com/realms/hummler` umstellen; die Nutzer bekommen neue Konten (keine Übernahme).
