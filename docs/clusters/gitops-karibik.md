@@ -259,10 +259,12 @@ Chart 0.23.2 / CNPG 1.25.1) und
 - StorageClass `longhorn-postgres-replica-storage`: **ein** Longhorn-Replikat, `strict-local` – CNPG
   repliziert selbst, doppelte Replikation wäre nur Latenz. Fällt ein Node aus, baut CNPG die Instanz
   dort aus dem Primary neu auf.
-- Rollen + Datenbanken: `apicurio-studio`, `apicurio-registry`, `keycloak`, `dtrack`, `vaultwarden`
+- Rollen + Datenbanken: `keycloak`, `dtrack`, `vaultwarden` (u. a.). `apicurio-studio`/`apicurio-registry`
+  waren vorbereitet, apicurio wird aber nicht mehr gebraucht (2026-12-16: auf captain-kube entfernt, hier
+  per `ensure: absent` gedroppt; Rollen- und Database-Eintraege danach ganz loeschen)
   (`managed.roles` + `Database`-CRs). Passwörter liegen als `kubernetes.io/basic-auth`-Secrets
   `<rolle>-secret` im Namespace `cnpg-cluster` (SOPS unter `cloudnative-pg-cluster/secrets/`).
-  **Dieselben Werte wie auf captain-kube**: apicurio aus den bestehenden SOPS-Dateien, keycloak/dtrack/
+  **Dieselben Werte wie auf captain-kube**: keycloak/dtrack/
   vaultwarden aus den Zalando-Credential-Secrets übernommen – die Apps behalten beim Umzug ihre
   Zugangsdaten, nur der Host ändert sich auf `postgres-cluster-rw.cnpg-cluster`.
 - Backup: Barman in den DigitalOcean Space `hopps`, **Prefix `karibik-cnpg`**, alle 12 h, 30 Tage
@@ -286,7 +288,7 @@ Diagnose: `hubble observe --to-namespace <ns> --port <webhook-port>` auf dem Cil
 ### Rezept: App von Zalando auf CNPG umziehen (Phase 2/3)
 
 1. App-Overlay auf karibik: DB-Secret aus `cloudnative-pg-cluster/secrets/<rolle>-encrypted.env` per
-   `secretGenerator` auch im App-Namespace erzeugen (Muster apicurio: `apicurio-registry-db`).
+   `secretGenerator` auch im App-Namespace erzeugen (Muster z. B. keycloak oder dtrack).
 2. HelmRelease-Patch: Host `postgres-cluster-rw.cnpg-cluster`, Port 5432, Secret-Name/Keys
    (`username`/`password`) statt `*.credentials.postgresql.acid.zalan.do`. vaultwarden: `secret-uri`
    im App-Secret neu bauen (`postgresql://vaultwarden:<pw>@postgres-cluster-rw.cnpg-cluster/vaultwarden`).

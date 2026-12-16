@@ -1,23 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: cnpg-cluster
+# Der CNPG-Cluster cnpg-cluster/postgres-cluster (nur apicurio-registry/-studio) ist entfernt.
+# Uebrig bleibt die StorageClass: die hopps-Postgres-Cluster (hopps-prod/-dev/-demo) nutzen sie.
+# Sie bleibt bewusst in dieser Flux-Kustomization, damit kein Besitzerwechsel sie loescht.
 resources:
-  - cluster.yaml
-  - namespace.yaml
-  - networkPolicy.yaml
   - storageClass.yaml
-  - database.yaml
-  - ../../base/ciliumNetworkPolicy
-generatorOptions:
-  disableNameSuffixHash: true
-secretGenerator:
-  - name: minio-s3
-    # Kustomize will encode it to base64
-    envs:
-      - minio-secret-encrypted.env
-  - name: apicurio-studio-secret
-    envs:
-      - secrets/apicurio-studio-encrypted.env
-  - name: apicurio-registry-secret
-    envs:
-      - secrets/apicurio-registry-encrypted.env

@@ -18,18 +18,13 @@ spec:
     enablePodMonitor: true
   managed:
     # Rolle + Passwort-Secret (kubernetes.io/basic-auth) hier im cnpg-Namespace. Die App bekommt
-    # dasselbe SOPS-Secret in ihrem eigenen Namespace (Muster wie apicurio auf captain-kube).
+    # dasselbe SOPS-Secret in ihrem eigenen Namespace (Muster wie frueher apicurio auf captain-kube).
     roles:
+      # apicurio wird nicht mehr gebraucht (nie migriert): Rollen entfernen. Erst nach dem Drop aus der Liste nehmen.
       - name: apicurio-studio
-        login: true
-        comment: apicurio studio user
-        passwordSecret:
-          name: apicurio-studio-secret
+        ensure: absent
       - name: apicurio-registry
-        login: true
-        comment: apicurio registry user
-        passwordSecret:
-          name: apicurio-registry-secret
+        ensure: absent
       - name: keycloak
         login: true
         comment: keycloak user (vorher Zalando postgres-cluster)
