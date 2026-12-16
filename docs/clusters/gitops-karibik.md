@@ -2193,8 +2193,8 @@ oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossp
 | dtrack-Hosts | `dtrack.kube.hummler.com`, `dtrack.hopps.cloud`, `dtrack.hopps.app` | Haupt-Host `dtrack.hummler.com`; hopps-Hosts nach DNS-Umstellung |
 | dtrack-Login | Client `dtrack` (public), Gruppen-Claim `groups`, Mapping `dtrack_admins` → Administrators, `dtrack_users` → Portfolio Managers; 5 OIDC-User (GitHub-Login) | Client `dtrack` im Realm `hummler`; **vorerst nur Manuel** (User `hummli` im Realm `hummler`, Gruppe `dtrack_admins`), kein GitHub-Login (Entscheidung Manuel 2026-12-16) |
 | oauth2-proxy | `auth-proxy.kube.hummler.com`, Client `oauth2-proxy`, jeder User aus Realm `hopps` | `auth-proxy.karibik.hummler.com`, nur Gruppe `kube-admins` |
-| Admin-Tools | Longhorn, Traefik, Hubble, Prometheus, Alertmanager, pg-ui hinter Middleware `oauth-forwardauth-service` (`allowed_group=traefik-dashboard` – die Gruppe gab es im Realm nie) | Longhorn-UI, Traefik-Dashboard unter `*.karibik.hummler.com`, karibik-Patch `allowed_group=kube-admins` |
-| Grafana | kube-prometheus-stack 67.5.0, Client `grafana`, niemand hat eine Grafana-Rolle, keine PVC; Alertmanager-Receiver `null` | offen (Entscheidung Manuel) |
+| Admin-Tools | Longhorn, Traefik, Hubble, Prometheus, Alertmanager, pg-ui hinter Middleware `oauth-forwardauth-service` (`allowed_group=traefik-dashboard` – die Gruppe gab es im Realm nie) | Longhorn-UI, Traefik-Dashboard unter `*.karibik.hummler.com` (Manuel 2026-12-16), karibik-Patch `allowed_group=kube-admins`; pg-ui entfällt (Zalando nicht auf karibik), Hubble offen |
+| Grafana | kube-prometheus-stack 67.5.0, Client `grafana`, niemand hat eine Grafana-Rolle, keine PVC; Alertmanager-Receiver `null` | wird nicht umgezogen: Monitoring auf karibik wird in einem eigenen Vorhaben neu konzipiert (Manuel 2026-12-16); Grafana auf captain-kube fällt mit dem alten Keycloak weg |
 
 ### Entscheidungen
 
