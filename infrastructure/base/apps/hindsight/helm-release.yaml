@@ -116,6 +116,10 @@ spec:
         HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
         HINDSIGHT_API_RERANKER_PROVIDER: local
         HINDSIGHT_API_RERANKER_LOCAL_MODEL: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+        # Texte nach Laenge sortiert in kleinen Gruppen bewerten: halbiert die Rechenzeit, Bewertungen identisch
+        # (gemessen 2026-12-16, Doku 4g). RERANKER_MAX_CANDIDATES bewusst nicht gesenkt: kostet gute Treffer.
+        HINDSIGHT_API_RERANKER_LOCAL_BUCKET_BATCHING: "true"
+        HINDSIGHT_API_RERANKER_LOCAL_BATCH_SIZE: "8"
         # Modell-Download beim ersten Start darf laenger als die 300 s Default dauern
         HINDSIGHT_API_MODEL_INIT_TIMEOUT: "900"
         # Hugging Face klassisch ueber *.huggingface.co / *.hf.co statt Xet-Storage (Egress-Policy)

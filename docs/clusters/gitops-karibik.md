@@ -1563,6 +1563,12 @@ Hermes markiert injizierte Erinnerungen im Chat mit 👁️ (`recall_indicator`)
   API nicht. Direkt nach einer Key-Rotation: `cluster-secrets` ist schon neu, die Route noch nicht (`flux reconcile`).
 - **Bank ist leer oder fehlt, obwohl sie in Postgres steht** → falsches Schema: jeder Key sieht nur `user_<name>`.
   Was noch in `public` liegt, ist über keinen Key mehr erreichbar (`hindsight-admin export-bank --schema public`).
+- **Suche langsam** (Log `[RECALL HTTP] … handler_total`, Zeile `Reranking [cross-encoder]`) → fast die ganze Zeit
+  braucht der Reranker auf der CPU. Seit 2026-12-16 sortiert er die Texte nach Länge und bewertet sie in 8er-Gruppen
+  (`HINDSIGHT_API_RERANKER_LOCAL_BUCKET_BATCHING`, `…_BATCH_SIZE`): 3,0 statt 5,9 s bei 191 Texten, 4,2 statt 8,3 s bei
+  243, Bewertungen identisch. `HINDSIGHT_API_RERANKER_MAX_CANDIDATES` nicht senken: bei 100 statt bis zu 300 fehlen im
+  Schnitt 3 der 10 besten Treffer. Steht der Node unter Last (GitLab-Jobs), dauert es ein Mehrfaches. Mehr
+  CPU-Reservierung (heute 500m) würde helfen, nimmt aber den CI-Jobs auf `barbossa` Platz weg. Hermes durchsucht automatisch nur Beobachtungen, eine Suche über alles dauert länger.
 - **API startet nicht, `ModuleNotFoundError: hindsight_ext_static_keys_tenant`** → ConfigMap `hindsight-extensions`
   fehlt oder `PYTHONPATH`/Mount im HelmRelease stimmen nicht. **`ValueError` der Extension** beim Start → Liste
   falsch geformt; die Meldung nennt den Index des Eintrags, nie den Key.
