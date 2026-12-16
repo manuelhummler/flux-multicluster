@@ -637,6 +637,55 @@ spec:
       name: beg
       namespace: keycloak
 ---
+# crossplane: Crossplane-Core (v2) per Helm. Verwaltet Dinge ausserhalb des Clusters als Ressourcen; erste Nutzung
+# ist der Inhalt des Keycloak "id" (id.hummler.com), siehe docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: crossplane
+  namespace: flux-system
+spec:
+  timeout: 10m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/karibik/crossplane
+  prune: true
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: crossplane
+      namespace: crossplane-system
+---
+# crossplane-providers: Provider-Pakete (provider-keycloak). Braucht die CRDs pkg.crossplane.io aus "crossplane".
+# Die Provider-CRDs (*.keycloak.m.crossplane.io) legt Crossplane selbst an, nicht Flux.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: crossplane-providers
+  namespace: flux-system
+spec:
+  # Paket-Download + Provider-Pod + CRD-Installation
+  timeout: 10m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: crossplane
+  path: ./infrastructure/karibik/crossplane-providers
+  prune: true
+  healthChecks:
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Provider
+      name: provider-keycloak
+  # Provider haben keine Ready-Condition, sondern Installed/Healthy - Gesundheit per CEL statt kstatus
+  healthCheckExprs:
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Provider
+      current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True') && status.conditions.exists(c, c.type == 'Installed' && c.status == 'True')
+---
 # beg-previews: Preview-Umgebungen pro MR (+ main) fuer gitlab.com einfach-genossenschaft/beg-verwaltung per
 # Flux Operator ResourceSet, Doku 4j. App-Vorlage im App-Repo unter deployment/preview/. postBuild: nur
 # PREVIEW_CLIENT_SECRET_SEED aus cluster-secrets (Templates des ResourceSet nutzen << >>, nicht ${}).

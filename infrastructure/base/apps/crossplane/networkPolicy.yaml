@@ -1,0 +1,73 @@
+# Cilium-Policies fuer crossplane-system. Grundlage ist default-deny aus base/ciliumNetworkPolicy (alles zu
+# ausser DNS). Pods: Crossplane-Core (app=crossplane), RBAC-Manager (app=crossplane-rbac-manager) und je
+# Provider ein Deployment mit Label pkg.crossplane.io/provider=<name>.
+
+# Alle Pods im Namespace -> kube-apiserver (Watches, CRDs, Reconcile)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-to-kube-apiserver
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+---
+# kube-apiserver -> Webhooks: Core (Validierung, crossplane-webhooks:9443) und Provider (CRD-Konvertierung,
+# provider-keycloak v3 nutzt Webhook-Konvertierung)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-apiserver-to-webhooks
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - crossplane
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "9443"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-apiserver-to-provider-webhooks
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: pkg.crossplane.io/provider
+        operator: Exists
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "9443"
+---
+# Crossplane-Core -> Paket-Registry (Provider-Pakete laden). xpkg.crossplane.io liefert die Blobs ueber
+# GitHub-Container-Registry aus. Das Image des Provider-Pods zieht der Kubelet, nicht der Pod.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-from-crossplane-to-registry
+spec:
+  endpointSelector:
+    matchLabels:
+      app: crossplane
+  egress:
+    - toFQDNs:
+        - matchName: xpkg.crossplane.io
+        - matchPattern: "*.xpkg.crossplane.io"
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+      toPorts:
+        - ports:
+            - port: "443"
