@@ -39,7 +39,7 @@ spec:
             - port: "5432"
 ---
 # API-Server -> Internet: Schwachstellen-Quellen (NVD, GitHub Advisories, OSV), Repository-Metadaten
-# (Maven Central, npm ...) und Keycloak id.hummler.com (JWKS, ueber den Load Balancer). Viele wechselnde Hosts.
+# (Maven Central, npm ...). Viele wechselnde Hosts.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -55,3 +55,22 @@ spec:
         - ports:
             - port: "80"
             - port: "443"
+---
+# API-Server -> Keycloak id.hummler.com (OIDC-Discovery, JWKS). Die LB-IP 2.31.111.21 hat ipMode VIP, Cilium
+# leitet sie direkt auf die Traefik-Pods um - "world" greift dafuer nicht, Ziel ist Traefik websecure (8443).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-dtrack-to-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: api-server
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8443"
