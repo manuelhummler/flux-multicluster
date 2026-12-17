@@ -3,7 +3,10 @@
 #   Exportiert pro MR id (MR-Nummer), sha, branch, author, title.
 #   Abbau ohne Merge: "[no-preview]" in den MR-Titel (resourceset.yaml). Label "preview::pause" friert eine Preview
 #   ein (skip.labels pausiert nur die Aktualisierung des Inputs, entfernt ihn nicht).
-# - beg-main: der Branch main -> dauerhafte Preview beg-main (Ziel von test_e2e nach dem Merge).
+# - beg-main: der Branch deploy/main -> dauerhafte Preview beg-main (Ziel von test_e2e nach dem Merge).
+#   Nicht main selbst: die CI (Job deploy_main_preview in beg-verwaltung/.gitlab-ci.yml) schiebt deploy/main erst
+#   auf einen main-Commit, wenn alle seine ci/*-Images in der Registry liegen. Sonst rollte Flux Commits aus, deren
+#   Images noch gebaut wurden (ImagePullBackOff, 503 auf crm-main, 17.12.2026).
 # defaultValues.kind unterscheidet beide im ResourceSet (resourceset.yaml).
 # Takt: alle 2 Minuten (kein Webhook-Receiver; bei Bedarf Flux-Receiver type gitlab ergaenzen).
 apiVersion: fluxcd.controlplane.io/v1
@@ -39,7 +42,7 @@ spec:
   secretRef:
     name: gitlab-token
   filter:
-    includeBranch: "^main$"
+    includeBranch: "^deploy/main$"
   defaultValues:
     kind: main
     # GitLabBranch exportiert kein title; das Template liest inputs.title (Opt-out "[no-preview]") und bricht
