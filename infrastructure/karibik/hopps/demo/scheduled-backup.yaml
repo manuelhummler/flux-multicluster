@@ -1,0 +1,10 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: postgres-cluster-backup
+spec:
+  cluster:
+    name: postgres-cluster
+  schedule: "0 30 23/12 * * *" # alle 12 Stunden ab 23:30 (versetzt zu cnpg-cluster)
+  backupOwnerReference: none
+  immediate: true

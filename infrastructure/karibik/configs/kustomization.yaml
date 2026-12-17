@@ -7,3 +7,9 @@ secretGenerator:
     namespace: flux-system
     envs:
       - secret-encrypted.env
+  # age-Key des hopps-Repos (hopps-app/hopps.cloud), fuer die Kustomizations hopps-* (decryption.secretRef).
+  # Derselbe Key wie sops-hopps-age auf captain-kube, hier mit dem karibik-Recipient verschluesselt.
+  - name: sops-hopps-age
+    namespace: flux-system
+    envs:
+      - sops-hopps-age-encrypted.env

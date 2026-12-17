@@ -1,0 +1,18 @@
+# hopps – externe App aus dem oeffentlichen Repo hopps-app/hopps.cloud (wie auf captain-kube).
+# Das hopps-Repo bleibt unveraendert; alles Karibik-Spezifische haengt als Patch an den Kustomizations
+# in clusters/karibik/hopps-*.yaml. Umzug: docs/superpowers/specs/2026-12-17-hopps-migration-design.md
+# Oeffentliches Repo: HTTPS ohne Secret (captain-kube liest per SSH mit dem flux-multicluster-Deploy-Key).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: hopps
+  namespace: flux-system
+spec:
+  interval: 1m0s
+  ref:
+    branch: main
+  url: https://github.com/hopps-app/hopps.cloud
+  # nur die Deploy-Manifeste
+  ignore: |
+    /*
+    !/infrastructure
