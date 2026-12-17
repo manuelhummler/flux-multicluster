@@ -1,0 +1,36 @@
+# Zugang fuer die hopps-Entwickler (wie captain-kube, clusters/captain-kube/hopps-dev.yaml): ServiceAccount mit
+# Vollzugriff auf die hopps-Namespaces. Neuer Token auf karibik, kubeconfig gegen 142.132.246.190:6443.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hopps-external-user
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hopps-external-user
+  annotations:
+    kubernetes.io/service-account.name: hopps-external-user
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: full-access-role
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: full-access-binding
+subjects:
+  - kind: ServiceAccount
+    name: hopps-external-user
+    namespace: hopps-dev
+roleRef:
+  kind: Role
+  name: full-access-role
+  apiGroup: rbac.authorization.k8s.io

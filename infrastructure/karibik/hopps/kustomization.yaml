@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Plattform-Teil der hopps-Umgebungen auf karibik: Entwickler-Zugang und CNPG-Backups.
+# prod und Landingpage kommen mit ihrem Umzug dazu.
+resources:
+  - dev
+  - demo
