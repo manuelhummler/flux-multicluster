@@ -2181,7 +2181,17 @@ oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossp
 
 ## 4n. Dependency-Track, oauth2-proxy und Grafana auf `id.hummler.com` (Phase 2/3, Design 2026-12-16)
 
-> **Stand 2026-12-16: Test-Rollout vorbereitet.** Ziel: Nichts hängt mehr am alten Keycloak
+> **Stand 2026-12-17: dtrack umgezogen** (Cutover 2026-12-16, Zählwerte identisch: 19 Projekte, 4439 Komponenten,
+> 2 API-Keys, 4 Teams, 444546 Schwachstellen; `keys/` byte-identisch; Backup unter `~/Backups/dtrack-cutover-2026-12-16/`).
+> Erreichbar unter `dtrack.hummler.com`, `dtrack.kube.hummler.com` entfällt. `dtrack.hopps.cloud`/`dtrack.hopps.app`
+> kommen mit dem hopps-Umzug (Manuel 2026-12-17), bis dahin ist dtrack dort nicht erreichbar. captain-kube: `replicaCount: 0`.
+> oauth2-proxy läuft, Login als `hummli` geprüft.
+>
+> **2026-12-17: altes Keycloak abgeschaltet** (Manuel). Auf captain-kube stehen Keycloak, oauth2-proxy und das alte
+> Monitoring (kube-prometheus-stack, loki-stack) per `patch-replicas.yaml` auf 0; Zalando-DB `keycloak`, Secrets und
+> PVCs bleiben bis Phase 4. Backup: `~/Backups/keycloak/keycloak-captain-kube-2026-12-17/` (`pg_dump -Fc` + SQL).
+> Das Bitnami-Image liegt nur im Node-Cache; ein Wiederanlauf klappt nur, solange es dort ist. Am Realm `hopps`
+> hing zuletzt noch ein Client `hopps` (public, Root `https://hopps.app`), vermutlich ungenutzt. Ziel: Nichts hängt mehr am alten Keycloak
 > (`auth.kube.hummler.com`, Realm `hopps`), danach kann es abgeschaltet werden. hopps kommt zum Schluss und ist
 > nicht Teil dieses Abschnitts.
 
