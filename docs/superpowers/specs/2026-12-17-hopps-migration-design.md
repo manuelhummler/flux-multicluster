@@ -51,6 +51,7 @@ Keycloak-Version. Danach bedient captain-kube nichts mehr und kann in Phase 4 le
    `sops-hopps-age`). Den gibt es auf karibik noch nicht.
 8. **DNS liegt laut NS-Records bei Hetzner** (`ns1.your-server.de`, `ns3.second-ns.de`, `ns.second-ns.com`), nicht bei
    all-inkl; nur die Mail von hopps.app (MX `w01d5c3f.kasserver.com`) liegt bei all-inkl. TTL überall 7200 s.
+   Manuel stellt die hopps-Records bei Hetzner um (bestätigt 2026-12-17).
 
 ### 3.2 Inventar
 
@@ -218,8 +219,7 @@ Fehlerseite).
 
 ## 8. Offene Fragen an Manuel
 
-1. **DNS-Anbieter:** Die Zonen `hopps.cloud` und `hopps.app` werden laut NS-Records von Hetzner bedient
-   (`ns1.your-server.de`), nicht von all-inkl. Stellst du dort um?
+1. ~~DNS-Anbieter~~ – geklärt 2026-12-17: Manuel stellt `hopps.cloud` und `hopps.app` bei **Hetzner** um.
 2. **Sofort-Backup prod (Schritt 0)** heute ausführen? Rein lesend, ohne Auswirkung.
 3. Gibt es bei Azure, DO Spaces oder Resend eine IP-Allowlist für `46.4.68.185`?
 4. Wer nutzt `hopps-external-user`, und wie sollen die Entwickler auf karibik zugreifen (Port 6443 ist dort nur für
