@@ -9,3 +9,5 @@ secretGenerator:
     namespace: keycloak
     envs:
       - secret-encrypted.env
+patches:
+  - path: patch-replicas.yaml

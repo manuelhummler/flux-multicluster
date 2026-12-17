@@ -18,3 +18,5 @@ secretGenerator:
   - name: oauth2-proxy-redis
     envs:
       - secrets/oauth2-proxy-redis-secret-encrypted.env
+patches:
+  - path: patch-replicas.yaml
