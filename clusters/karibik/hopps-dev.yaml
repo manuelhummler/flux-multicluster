@@ -93,13 +93,13 @@ spec:
                 requests:
                   cpu: 10m
                   memory: 64Mi
-        keycloak:
-          nodeSelector:
-            kubernetes.io/hostname: barbossa-kube
-          resources:
-            requests:
-              cpu: 50m
-              memory: 1Gi
+            keycloak:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 1Gi
     - target:
         kind: Cluster
         name: postgres-cluster
