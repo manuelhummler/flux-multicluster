@@ -78,8 +78,9 @@ spec:
             service_memory_request_overwrite_max_allowed = "4Gi"
 
             [runners.kubernetes.node_selector]
-              # Nur auf barbossa (16 CPU/64 GB). gibbs hat 8 GB und traegt Control-Plane + Apps.
-              "kubernetes.io/hostname" = "barbossa-kube"
+              # Nur auf die grossen Nodes (barbossa 16 CPU/64 GB, sparrow 8 CPU/64 GB; Node-Label
+              # hummler.com/node-size=large). gibbs hat 8 GB und traegt Control-Plane + Apps.
+              "hummler.com/node-size" = "large"
 
             [runners.kubernetes.pod_labels]
               "app.kubernetes.io/name" = "gitlab-runner-job"

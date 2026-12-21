@@ -1,6 +1,7 @@
 # hopps-prod auf karibik: Manifeste aus hopps-app/hopps.cloud (./infrastructure/hopps/overlays/prod), unveraendert.
 # Karibik-Spezifisches als Patches (nur hier, captain-kube bleibt unberuehrt):
-#   - App-Pods und Postgres auf barbossa-kube (gibbs hat 7,5 GiB RAM und ist schon zu ~80 % belegt) + Requests
+#   - App-Pods auf die grossen Nodes (Label hummler.com/node-size=large: barbossa, sparrow; gibbs hat nur 7,5 GiB RAM),
+#     Postgres bleibt auf barbossa-kube (strict-local Longhorn-Volumes liegen dort) + Requests
 #   - CNPG-Backup (Barman) nach DigitalOcean Spaces s3://hopps/karibik-hopps-prod/ (Secret + ScheduledBackup in
 #     infrastructure/karibik/hopps/prod, Kustomization hopps-platform)
 # Umgezogen von captain-kube am 2026-12-21 (Dump/Restore, Spec docs/superpowers/specs/2026-12-17-hopps-migration-design.md).
@@ -50,42 +51,42 @@ spec:
           values:
             org:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 50m
                   memory: 1Gi
             zugferd:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 20m
                   memory: 512Mi
             azDocumentAi:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 20m
                   memory: 640Mi
             frontend:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 10m
                   memory: 64Mi
             admin:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 10m
                   memory: 64Mi
             keycloak:
               nodeSelector:
-                kubernetes.io/hostname: barbossa-kube
+                hummler.com/node-size: large
               resources:
                 requests:
                   cpu: 50m
