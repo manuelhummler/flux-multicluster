@@ -4,6 +4,9 @@ metadata:
   name: hopps-dev
   namespace: flux-system
 spec:
+  # Umgezogen nach karibik am 2026-12-21. Angehalten statt geloescht: prune wuerde Namespace und CNPG-Datenbank
+  # loeschen, die bis Phase 4 Rueckfallebene bleiben. App-Deployments stehen per Hand auf 0, HelmRelease suspended.
+  suspend: true
   dependsOn:
     - name: longhorn
     - name: cloudnative-pg-operator
