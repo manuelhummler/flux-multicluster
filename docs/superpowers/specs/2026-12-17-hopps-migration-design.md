@@ -152,6 +152,16 @@ Empfehlung: heute, weil es bis zum Cutover die einzige Kopie außerhalb der eine
 
 ### Schritt 3 – dev und demo (Generalprobe, Fenster ca. 20 Minuten)
 
+> **Stand 2026-12-21: umgezogen.** captain-kube um 11:33:58 UTC gestoppt, auf karibik ab 11:38 UTC (Ausfall bis zum
+> DNS-Wechsel ca. 4 Minuten plus DNS). Exakte Zählungen aller Tabellen vorher/nachher identisch (dev: 75 Organisationen,
+> 116 Keycloak-User; demo: 43 Organisationen). Sicherungen unter `~/Backups/hopps-cutover-2026-12-21/`. Abweichungen:
+> `/tmp` im CNPG-Pod read-only und stdin-Streams zur karibik-API brachen ab, daher Dumps per `kubectl cp` nach
+> `/controller`, SHA256 geprüft, `pg_restore --single-transaction --exit-on-error`, danach gelöscht; der dev-org-Dump
+> enthält ein eigenes `SCHEMA public`, deshalb Schema vorher gelöscht und mit Owner `org` neu angelegt. Im Fenster auf
+> karibik `flux suspend ks` + `flux resume hr` statt Commit; danach Commit: Suspend-Patch raus, healthChecks an,
+> captain-kube `suspend: true`. org nach dem DNS-Wechsel einmal neu gestartet (OIDC-Discovery lief beim ersten Start
+> gegen das gestoppte Keycloak auf captain-kube).
+
 Vorher Nutzer von demo informieren (Interessenten/Vorführungen). Ablauf exakt wie prod in Schritt 4, mit
 `hopps-dev` + `hopps-demo` gemeinsam:
 
