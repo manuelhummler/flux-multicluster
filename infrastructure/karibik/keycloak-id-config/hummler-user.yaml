@@ -43,4 +43,5 @@ spec:
     groupIdsRefs:
       - name: kube-admins
       - name: dtrack-admins
+      - name: hindsight-mcp
     exhaustive: false

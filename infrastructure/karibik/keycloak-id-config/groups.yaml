@@ -42,3 +42,18 @@ spec:
     realmIdRef:
       name: hummler
     name: dtrack_users
+---
+# Zugriff von claude.ai auf das Hindsight-Gedaechtnis von "manuel" (Bank hermes) ueber den MCP-Proxy
+# hindsight-mcp-auth (Doku 4g "claude.ai im Web"). Wer in dieser Gruppe ist, liest und schreibt dieses Gedaechtnis.
+apiVersion: group.keycloak.m.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: hindsight-mcp
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    name: hindsight-mcp

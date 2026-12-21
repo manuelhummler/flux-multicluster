@@ -19,3 +19,5 @@ resources:
   - client-dtrack.yaml
   - client-secret-grafana-encrypted.yaml
   - client-grafana.yaml
+  - client-secret-claude-hindsight-encrypted.yaml
+  - client-claude-hindsight.yaml
