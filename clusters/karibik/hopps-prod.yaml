@@ -1,0 +1,147 @@
+# hopps-prod auf karibik: Manifeste aus hopps-app/hopps.cloud (./infrastructure/hopps/overlays/prod), unveraendert.
+# Karibik-Spezifisches als Patches (nur hier, captain-kube bleibt unberuehrt):
+#   - App-Pods und Postgres auf barbossa-kube (gibbs hat 7,5 GiB RAM und ist schon zu ~80 % belegt) + Requests
+#   - CNPG-Backup (Barman) nach DigitalOcean Spaces s3://hopps/karibik-hopps-prod/ (Secret + ScheduledBackup in
+#     infrastructure/karibik/hopps/prod, Kustomization hopps-platform)
+#   - Database-CRs openfga und fin aus dem hopps-Repo weggelassen: leer, ungenutzt, ihre Rollen gibt es im neuen Cluster nicht
+#   - UMZUG: HelmRelease suspended, bis die Datenbank von captain-kube eingespielt ist (Patch "suspend" unten), ohne
+#     healthChecks. Im Fenster: flux suspend ks + flux resume hr; danach Commit: Patch raus, healthChecks an.
+#     Ablauf: docs/superpowers/specs/2026-12-17-hopps-migration-design.md, Schritt 4.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hopps-prod
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: longhorn
+    - name: cloudnative-pg-operator
+    - name: traefik
+    - name: cluster-issuer
+    - name: configs
+  timeout: 10m0s
+  interval: 10m0s
+  path: ./infrastructure/hopps/overlays/prod
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: hopps
+  decryption:
+    provider: sops
+    secretRef:
+      # eigener age-Key des hopps-Repos, kommt per SOPS aus infrastructure/karibik/configs
+      name: sops-hopps-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  # waehrend des Umzugs keine healthChecks (HelmRelease ist suspended); danach wieder:
+  # healthChecks:
+  #   - apiVersion: helm.toolkit.fluxcd.io/v2
+  #     kind: HelmRelease
+  #     name: hopps
+  #     namespace: hopps-prod
+  patches:
+    # UMZUG: entfernen, sobald die Daten eingespielt sind
+    - target:
+        kind: HelmRelease
+        name: hopps
+      patch: |
+        - op: add
+          path: /spec/suspend
+          value: true
+    # leere, ungenutzte DBs ohne Rolle im neuen Cluster
+    - patch: |
+        $patch: delete
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Database
+        metadata:
+          name: openfga
+          namespace: hopps-prod
+    - patch: |
+        $patch: delete
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Database
+        metadata:
+          name: fin
+          namespace: hopps-prod
+    - target:
+        kind: HelmRelease
+        name: hopps
+      patch: |
+        apiVersion: helm.toolkit.fluxcd.io/v2
+        kind: HelmRelease
+        metadata:
+          name: hopps
+        spec:
+          values:
+            org:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 1Gi
+            zugferd:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 512Mi
+            azDocumentAi:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 640Mi
+            frontend:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+            admin:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+            keycloak:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 1Gi
+    - target:
+        kind: Cluster
+        name: postgres-cluster
+      patch: |
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Cluster
+        metadata:
+          name: postgres-cluster
+        spec:
+          affinity:
+            nodeSelector:
+              kubernetes.io/hostname: barbossa-kube
+          backup:
+            retentionPolicy: "30d"
+            barmanObjectStore:
+              destinationPath: s3://hopps/karibik-hopps-prod/
+              endpointURL: https://fra1.digitaloceanspaces.com
+              s3Credentials:
+                accessKeyId:
+                  name: digitalocean-s3
+                  key: ACCESS_KEY_ID
+                secretAccessKey:
+                  name: digitalocean-s3
+                  key: ACCESS_SECRET_KEY
+              wal:
+                compression: gzip
+              data:
+                compression: gzip

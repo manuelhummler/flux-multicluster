@@ -120,7 +120,7 @@ spec:
                 compression: gzip
 ---
 # hopps-platform: Entwickler-Zugang (ServiceAccount hopps-external-user) und Backups der hopps-Namespaces.
-# Nach hopps-dev/hopps-demo, weil deren Namespaces aus dem hopps-Repo kommen.
+# Nach den hopps-Kustomizations, weil deren Namespaces aus dem hopps-Repo kommen.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -130,6 +130,8 @@ spec:
   dependsOn:
     - name: hopps-dev
     - name: hopps-demo
+    - name: hopps-prod
+    - name: hopps-landingpage
   timeout: 5m0s
   interval: 10m0s
   path: ./infrastructure/karibik/hopps
