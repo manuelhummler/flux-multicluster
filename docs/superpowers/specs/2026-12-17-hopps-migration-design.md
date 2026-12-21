@@ -159,8 +159,9 @@ Empfehlung: heute, weil es bis zum Cutover die einzige Kopie außerhalb der eine
 > `/controller`, SHA256 geprüft, `pg_restore --single-transaction --exit-on-error`, danach gelöscht; der dev-org-Dump
 > enthält ein eigenes `SCHEMA public`, deshalb Schema vorher gelöscht und mit Owner `org` neu angelegt. Im Fenster auf
 > karibik `flux suspend ks` + `flux resume hr` statt Commit; danach Commit: Suspend-Patch raus, healthChecks an,
-> captain-kube `suspend: true`. org nach dem DNS-Wechsel einmal neu gestartet (OIDC-Discovery lief beim ersten Start
-> gegen das gestoppte Keycloak auf captain-kube).
+> captain-kube `suspend: true`. org loggte bis zum DNS-Wechsel „OIDC Server is not available“ (id.dev zeigte noch auf
+> das gestoppte Keycloak auf captain-kube) und fing sich danach ohne Neustart. DNS-Wechsel am Nachmittag, alle acht
+> Zertifikate per HTTP-01 ohne Eingriff ausgestellt (admin-Hosts nach kurzem Self-Check-Backoff).
 
 Vorher Nutzer von demo informieren (Interessenten/Vorführungen). Ablauf exakt wie prod in Schritt 4, mit
 `hopps-dev` + `hopps-demo` gemeinsam:
