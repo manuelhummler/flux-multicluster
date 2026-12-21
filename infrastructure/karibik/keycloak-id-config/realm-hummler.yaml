@@ -14,6 +14,8 @@ spec:
     realm: hummler
     enabled: true
     displayName: Hummler
+    # Login-Theme aus dem Keycloak-Image (keycloak-id/keycloak.yaml, Repo gitlab.com/Hummli/keycloak-theme)
+    loginTheme: hummler
     loginWithEmailAllowed: true
     registrationAllowed: false
     # kein SMTP konfiguriert

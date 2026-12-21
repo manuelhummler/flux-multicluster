@@ -2235,6 +2235,15 @@ oauth2-proxy und Grafana umgezogen sind). Design: [2026-12-16-keycloak-id-crossp
   Ressource oder im Log des Provider-Pods in `crossplane-system`.
 - **Temporäre Admins:** Der Operator legt beim ersten Start zusätzlich den User `temp-admin` an (Log
   „Created temporary admin user“); nach erfolgreichem Login als `hummli` in der Konsole löschen.
+- **Login-Theme `hummler` (2026-12-21):** gebaut mit Keycloakify im öffentlichen Repo
+  [gitlab.com/Hummli/keycloak-theme](https://gitlab.com/Hummli/keycloak-theme) (Gruppe `hummler-gbr` ist privat,
+  dort wäre ein Pull-Secret nötig gewesen). Die CI baut das Theme-JAR und ein Image
+  `registry.gitlab.com/hummli/keycloak-theme:<Keycloak-Version>-<Commit>` = offizielles Keycloak + JAR in
+  `/opt/keycloak/providers`. Der `Keycloak`-CR `id` setzt `spec.image` darauf und `startOptimized: false`; der Realm
+  `hummler` setzt `loginTheme: hummler`. Farben/Logo ändern: `src/login/main.css` und `src/login/assets/` im
+  Theme-Repo, dann neuen Tag hier eintragen. **Achtung bei Operator-Updates:** Mit eigenem `spec.image` zieht der
+  Operator die Keycloak-Version nicht mehr mit – erst `KEYCLOAK_VERSION` im Theme-Repo anheben, Image bauen lassen,
+  dann Operator und Tag zusammen umstellen. Der master-Realm (Admin-Konsole) behält das Standard-Theme.
 
 ## 4n. Dependency-Track, oauth2-proxy und Grafana auf `id.hummler.com` (Phase 2/3, Design 2026-12-16)
 
