@@ -6,8 +6,8 @@ Dokumentation der Kubernetes-Cluster und der zugrunde liegenden Hetzner-Infrastr
 
 | Cluster        | Beschreibung                                                                 | Status                          |
 | -------------- | --------------------------------------------------------------------------- | ------------------------------- |
-| `captain-kube` | Ursprünglich Single-Node. Wird umgezogen, plattgemacht und neu aufgesetzt.   | Migration geplant / Neuaufsetzung |
-| Hetzner 3-Node | Neues Cluster aus 3 Nodes (Root-Server + Cloud-Server).                      | Im Aufbau                       |
+| `captain-kube` | Ursprünglich Single-Node. Alle Apps nach karibik umgezogen, Server am 2026-12-21 neu installiert (jetzt `sparrow-kube`), Flux-Konfiguration aus dem Repo entfernt. | Aufgelöst |
+| `karibik` (Hetzner 3-Node) | Cluster aus 3 Nodes (barbossa, gibbs, sparrow), Flux-Pfad `clusters/karibik`. | In Betrieb |
 
 > **Hinweis:** Die `gotk-*.yaml`-Dateien unter `clusters/*/flux-system/` werden von Flux verwaltet und nicht manuell editiert.
 

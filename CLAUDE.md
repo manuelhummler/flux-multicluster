@@ -10,8 +10,7 @@ This is a FluxCD GitOps repository for managing Kubernetes infrastructure across
 
 ```
 clusters/
-  captain-kube/           # Cluster-specific Flux configuration
-    flux-system/          # Flux bootstrap components (DO NOT EDIT gotk-*.yaml manually)
+  karibik/                # Cluster-specific Flux configuration (FluxInstance, path clusters/karibik)
     infrastructure.yaml   # Main orchestration file - defines deployment order
     hopps-*.yaml          # External app deployments from separate git repos
 
@@ -19,7 +18,7 @@ infrastructure/
   base/
     apps/                 # Reusable application definitions (HelmRelease, namespace, etc.)
     helm-repository/      # HelmRepository sources (flux-system namespace)
-  captain-kube/           # Cluster-specific overlays and secrets
+  karibik/                # Cluster-specific overlays and secrets
     .sops.yaml            # SOPS encryption rules for this cluster
 ```
 
@@ -34,11 +33,11 @@ infrastructure/
 
 2. Add HelmRepository if needed in `infrastructure/base/helm-repository/`
 
-3. Create cluster overlay in `infrastructure/captain-kube/<app-name>/`:
+3. Create cluster overlay in `infrastructure/karibik/<app-name>/`:
    - `kustomization.yaml` - References `../../base/apps/<app-name>`
    - Any cluster-specific patches or encrypted secrets
 
-4. Add Kustomization entry in `clusters/captain-kube/infrastructure.yaml`:
+4. Add Kustomization entry in `clusters/karibik/infrastructure.yaml`:
    - Define `dependsOn` for deployment ordering
    - Add `healthChecks` for helm releases
    - Configure `decryption` if SOPS-encrypted secrets are used
@@ -50,7 +49,7 @@ infrastructure/
 - Encrypted files pattern: `*-encrypted.yaml` or `*-encrypted.env`
 - Decrypted files are gitignored: `*decrypted.yaml`, `*decrypted.env`
 - Age keys (`*.agekey`) are never committed
-- Encryption rules defined in `infrastructure/captain-kube/.sops.yaml`
+- Encryption rules defined in `infrastructure/karibik/.sops.yaml`
 
 ### Variable Substitution
 
@@ -74,7 +73,7 @@ Key infrastructure components managed in this repo:
 - **Storage**: Longhorn, MinIO
 - **Databases**: PostgreSQL (postgres-operator + CloudNative-PG), MariaDB (mariadb-operator)
 - **Security**: cert-manager, Keycloak, Vaultwarden, oauth2-proxy
-- **Monitoring**: kube-prometheus-stack, loki-stack, metrics-server (captain-kube); karibik neu aufgebaut: kube-prometheus-stack, Loki + Alloy, Alarme per Telegram, Totmannschalter healthchecks.io, Grafana `grafana.karibik.hummler.com` über id.hummler.com, Hubble-UI (see `docs/clusters/gitops-karibik.md` section 4o)
+- **Monitoring**: kube-prometheus-stack, loki-stack, metrics-server; karibik neu aufgebaut: kube-prometheus-stack, Loki + Alloy, Alarme per Telegram, Totmannschalter healthchecks.io, Grafana `grafana.karibik.hummler.com` über id.hummler.com, Hubble-UI (see `docs/clusters/gitops-karibik.md` section 4o)
 - **Other**: Kubernetes Dashboard, Dependency-Track, Kimai (Apicurio Studio/Registry am 2026-12-16 entfernt)
 - **AI**: Hermes Agent (karibik only, `hermes.hummler.com`; see `docs/clusters/gitops-karibik.md` section 4e)
 - **AI memory**: Hindsight (karibik only, `hindsight.hummler.com`, Postgres in CNPG; Hermes memory provider; one API key and Postgres schema per user via `StaticKeysTenantExtension`, second user `hoppler` reaches it from outside at `hindsight-hoppler.hummler.com`; claude.ai custom connector at `hindsight.hummler.com/mcp/hermes` via OAuth (Keycloak client `claude-hindsight`, oauth2-proxy `hindsight-mcp-auth`); see `docs/clusters/gitops-karibik.md` section 4g)

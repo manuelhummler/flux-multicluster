@@ -1,7 +1,0 @@
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-# Der CNPG-Cluster cnpg-cluster/postgres-cluster (nur apicurio-registry/-studio) ist entfernt.
-# Uebrig bleibt die StorageClass: die hopps-Postgres-Cluster (hopps-prod/-dev/-demo) nutzen sie.
-# Sie bleibt bewusst in dieser Flux-Kustomization, damit kein Besitzerwechsel sie loescht.
-resources:
-  - storageClass.yaml
