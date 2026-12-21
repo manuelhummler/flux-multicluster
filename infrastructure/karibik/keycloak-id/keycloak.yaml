@@ -6,6 +6,12 @@ kind: Keycloak
 metadata:
   name: id
 spec:
+  # Keycloak mit Login-Theme "hummler" (Keycloakify), gebaut in https://gitlab.com/Hummli/keycloak-theme (oeffentlich,
+  # kein Pull-Secret). Tag = <Keycloak-Version>-<Commit>; die Version muss zur Operator-Version passen
+  # (base/apps/keycloak-operator). Beim Operator-Update also zuerst KEYCLOAK_VERSION im Theme-Repo anheben.
+  image: registry.gitlab.com/hummli/keycloak-theme:26.8.2-2161a0eb
+  # Das Image ist nicht per "kc.sh build" voroptimiert (nur das Theme-JAR liegt in /opt/keycloak/providers)
+  startOptimized: false
   # 1 Instanz; ab dem 3. Node auf 2 (Cluster-Cache per JDBC-Ping, Policy fuer 7800/57800 liegt in karibik/keycloak)
   instances: 1
   db:
