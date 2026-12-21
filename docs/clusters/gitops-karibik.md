@@ -239,7 +239,7 @@ Deshalb startet karibik direkt mit **3 Galera-Pods auf 2 Nodes** (Overlay
 - Secret `mariadb-secret` enthält nur die DigitalOcean-Keys (übernommen aus captain-kube, neu
   verschlüsselt für `infrastructure/karibik/.sops.yaml`).
 
-**Beim 3. Node (Phase 4):**
+**Beim 3. Node (Phase 4, umgesetzt 2026-12-21 mit `sparrow-kube`):**
 
 1. In `patch-mariadb.yaml` `antiAffinityEnabled: true` setzen (optional auch für MaxScale und auf 3
    Replikate erhöhen).
@@ -255,7 +255,7 @@ Chart 0.23.2 / CNPG 1.25.1) und
 [infrastructure/karibik/cloudnative-pg-cluster/](../../infrastructure/karibik/cloudnative-pg-cluster/):
 
 - **2 Instanzen** (Primary + Streaming-Replica, je eine pro Node, PG 17.4). Failover macht der Operator,
-  ein Quorum braucht CNPG nicht. Beim 3. Node optional `instances: 3`.
+  ein Quorum braucht CNPG nicht. Seit 2026-12-21 (3. Node) **3 Instanzen**, eine pro Node.
 - StorageClass `longhorn-postgres-replica-storage`: **ein** Longhorn-Replikat, `strict-local` – CNPG
   repliziert selbst, doppelte Replikation wäre nur Latenz. Fällt ein Node aus, baut CNPG die Instanz
   dort aus dem Primary neu auf.

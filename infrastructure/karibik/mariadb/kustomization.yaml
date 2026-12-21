@@ -1,8 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # MariaDB Galera auf karibik – siehe docs/clusters/gitops-karibik.md, Phase 1.
-# Variante A: 3 Galera-Replikate von Anfang an, ohne Anti-Affinity (2 Nodes).
-# Beim 3. Node nur patch-mariadb.yaml anpassen (antiAffinityEnabled: true).
+# 3 Galera-Replikate; anfangs ohne Anti-Affinity (2 Nodes), seit 2026-12-21 mit (3 Nodes).
+# Seit dem 3. Node (2026-12-21) mit antiAffinityEnabled: true (patch-mariadb.yaml).
 resources:
   - ../../base/apps/mariadb
 patches:
