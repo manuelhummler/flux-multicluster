@@ -179,6 +179,14 @@ Vorher Nutzer von demo informieren (Interessenten/Vorführungen). Ablauf exakt w
 
 ### Schritt 4 – prod (angekündigtes Wartungsfenster, ca. 15–20 Minuten Ausfall)
 
+> **Stand 2026-12-21: umgezogen**, auf Manuels Wunsch vorgezogen auf 18:37 Uhr (in den 30 min davor war nur Manuel
+> online, 2 h ohne Änderung). captain-kube um 17:37:07 UTC gestoppt, Restore 17:38:16, Pods Ready 17:39:10, DNS-Wechsel
+> durch Manuel um ca. 17:41 UTC; Ausfall ca. 5 Minuten plus DNS. Exakte Zählungen aller Tabellen identisch (142
+> Keycloak-User, 89 Organisationen, 454 Dokumente, 1.394 Transaktionen). Erstes Barman-Backup nach
+> `s3://hopps/karibik-hopps-prod/` vor dem Fenster. Sicherungen unter `~/Backups/hopps-cutover-2026-12-21/prod/`.
+> `openfga`/`fin` vorher aus dem hopps-Repo entfernt (hopps-app/hopps.cloud#7). Landingpage zusammen mit prod
+> umgestellt (`hopps.app`, `www.hopps.app`). Keine IngressRouteTCP-Weiterleitung (TTL 300 s).
+
 **Vorher:** PR 1 und Schritt 3 erfolgreich; `hopps-prod` auf karibik läuft im Vorbereitungsmodus (CNPG-Cluster und
 leere DBs da, HelmRelease suspended); TTL ist 300 s; Nutzer per Mail/In-App informiert; Zeitpunkt mit wenig Last
 (Abend oder Wochenende); im hopps-Team ist für das Fenster **kein Deploy-Commit** geplant.
