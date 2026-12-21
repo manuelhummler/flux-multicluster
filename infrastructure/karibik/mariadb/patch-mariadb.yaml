@@ -11,6 +11,15 @@ spec:
   storage:
     size: 10Gi
     storageClassName: longhorn
-  # Anti-Affinity an: genau ein Galera-Pod pro Node (3. Node sparrow seit 2026-12-21, siehe Doku).
+  # Genau ein Galera-Pod pro Node (3. Node sparrow seit 2026-12-21, siehe Doku).
+  # antiAffinityEnabled ist laut Operator-Webhook unveraenderlich (nur beim Anlegen setzbar) und
+  # bleibt daher false; die Verteilung kommt ueber eine explizite podAntiAffinity.
   affinity:
-    antiAffinityEnabled: true
+    antiAffinityEnabled: false
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: mariadb-galera
+              app.kubernetes.io/name: mariadb

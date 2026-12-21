@@ -241,8 +241,9 @@ Deshalb startet karibik direkt mit **3 Galera-Pods auf 2 Nodes** (Overlay
 
 **Beim 3. Node (Phase 4, umgesetzt 2026-12-21 mit `sparrow-kube`):**
 
-1. In `patch-mariadb.yaml` `antiAffinityEnabled: true` setzen (optional auch für MaxScale und auf 3
-   Replikate erhöhen).
+1. In `patch-mariadb.yaml` eine explizite `affinity.podAntiAffinity` (required, `topologyKey:
+   kubernetes.io/hostname`) setzen. **Nicht** `antiAffinityEnabled: true`: Das Feld ist laut
+   Operator-Webhook unveränderlich und wird bei bestehendem Cluster abgelehnt (2026-12-21).
 2. Pushen; der Operator rollt die Pods nacheinander neu, sie verteilen sich auf drei Nodes.
 3. Prüfen: `kubectl -n mariadb get pods -o wide` (ein Pod pro Node), `kubectl get mariadb -n mariadb`.
 
