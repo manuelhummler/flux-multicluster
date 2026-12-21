@@ -38,11 +38,11 @@ spec:
       relay:
         enabled: true
         nodeSelector:
-          kubernetes.io/hostname: barbossa-kube
+          hummler.com/node-size: large
       ui:
         enabled: true
         nodeSelector:
-          kubernetes.io/hostname: barbossa-kube
+          hummler.com/node-size: large
         ingress:
           enabled: true
           className: traefik
