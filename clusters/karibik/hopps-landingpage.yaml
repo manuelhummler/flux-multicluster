@@ -1,0 +1,47 @@
+# hopps-landingpage (hopps.app) auf karibik: Manifeste aus hopps-app/hopps.cloud (./infrastructure/hopps/overlays/landingpage),
+# unveraendert. Zustandslos (Kontaktformular ueber die Resend-API): laeuft parallel zu captain-kube, Umzug = DNS-Wechsel
+# von hopps.app/www.hopps.app ohne Ausfall. Zertifikat per HTTP-01 erst nach dem DNS-Wechsel.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hopps-landingpage
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: traefik
+    - name: cluster-issuer
+    - name: configs
+  timeout: 5m0s
+  interval: 10m0s
+  path: ./infrastructure/hopps/overlays/landingpage
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: hopps
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-hopps-age
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-secrets
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: landing-page
+      namespace: hopps-landingpage
+  patches:
+    - target:
+        kind: Deployment
+        name: landing-page
+      patch: |
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: landing-page
+        spec:
+          template:
+            spec:
+              nodeSelector:
+                kubernetes.io/hostname: barbossa-kube
