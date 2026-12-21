@@ -84,7 +84,7 @@ Datei: [`nftables/karibik-node.nft`](nftables/karibik-node.nft) → wird zu `/et
 | `admin_ips`  | _(auskommentiert)_    | _(auskommentiert)_              | optional: feste Admin-IP/VPN statt „SSH von überall" |
 
 **Cluster-weit gleich:** `priv_net 10.0.0.0/16`, `pod_net 172.22.0.0/16`, `svc_net
-172.20.0.0/16`, `node_pub_ips { 116.202.230.235, 88.99.225.74 }` (⚠️ 3. Node ergänzen),
+172.20.0.0/16`, `node_pub_ips { 116.202.230.235, 88.99.225.74, 46.4.68.185 }` (barbossa, gibbs, sparrow),
 `cp_lb_ip 142.132.246.190`.
 
 **Chain `input` (Policy `drop`), Reihenfolge:**
@@ -199,6 +199,7 @@ ip route show default      # Interface der Default-Route = pub_if
 | --------------- | -------------- | ------------------ | ----------- |
 | `barbossa-kube` | `eno1` ✅ (statisch) | `eno1.4000` ✅   | `10.0.1.3`  |
 | `gibbs-kube`    | `eth0` ✅ (DHCP)  | `enp7s0` ✅        | `10.0.0.2`  |
+| `sparrow-kube`  | `enp0s31f6` ✅ (statisch) | `enp0s31f6.4000` ✅ | `10.0.1.4`  |
 
 ### 3. nftables installieren und Config einspielen
 
@@ -280,6 +281,6 @@ ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password hummli@116.2
 - [x] `gibbs-kube`: nftables aktiv (`eth0`/`enp7s0`), Cluster-Health ok (Nodes `Ready`, Cilium `OK`), SSH-Scanner laufen ins Rate-Limit – 2026-10-10
 - [x] `barbossa-kube`: nftables aktiv (`eno1`/`eno1.4000`), Cluster-Health ok (Nodes `Ready`, beide etcd `Running`, Cilium `OK`) – 2026-10-10
 - [x] `nmap`-Verifizierung von außen: beide Nodes nur `22` open, alle ⛔-Ports sowie `80`/`443`/`6443` `filtered` – 2026-10-10
-- [ ] Beim 3. Node: `node_pub_ips` auf allen Nodes ergänzen + Firewall auf dem neuen Node
+- [x] 3. Node `sparrow-kube`: `node_pub_ips` auf allen Nodes um `46.4.68.185` ergänzt (barbossa/gibbs einzeln mit Rückfall-Timer, Backup `/etc/nftables.conf.bak-20261221`), Firewall auf sparrow aktiv (`enp0s31f6`/`enp0s31f6.4000`) – 2026-12-21
 - [ ] Später (optional): `advertiseAddress` auf private IPs umstellen → Regel 8 entfällt
 - [ ] Später (optional): SSH auf feste Admin-IP/VPN einschränken (`admin_ips` einkommentieren)

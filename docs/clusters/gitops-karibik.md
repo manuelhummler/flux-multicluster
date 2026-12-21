@@ -53,7 +53,7 @@ Cluster-Secrets.
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
 | neu | **GitLab Runner** (Gruppen-Runner `einfach-genossenschaft`, Kubernetes-Executor, `concurrent: 10`), siehe 4h | **vorbereitet 2026-11-25**; offen: Runner in GitLab anlegen, Token per sops eintragen, Push |
 | neu | **Reposilite** (Maven-Proxy inkl. Jmix premium für die CI, Gradle-Init-Skript im Runner, monatlicher Cache-Cleanup), siehe 4i | **vorbereitet 2026-11-25**; offen: Jmix-Zugangsdaten per sops eintragen, Push, Gradle-Build testen |
-| 4 | captain-kube leerräumen & als 3. Node rejoinen; **danach** Control-Plane auf private IPs (siehe 4d) | offen |
+| 4 | captain-kube leerräumen & als 3. Node rejoinen; **danach** Control-Plane auf private IPs (siehe 4d) | **in Arbeit** – hopps als letzte App umgezogen 2026-12-21, captain-kube neu installiert und als `sparrow-kube` (3. Control-Plane-Node, etcd 3/3) beigetreten 2026-12-21 (siehe node-setup-hetzner §16); beide LBs mit sparrow; offen: MariaDB-Anti-Affinity, CNPG `instances: 3`, Control-Plane auf private IPs |
 
 ---
 
