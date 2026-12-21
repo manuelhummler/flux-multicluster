@@ -485,8 +485,11 @@ beigetreten. Abweichungen gegenüber barbossa:
 - **Join:** etcd-Snapshot vorher auf den Admin-Mac, dann `kubeadm join … --control-plane`.
   Advertise-Adresse wie bei den anderen die öffentliche IP (Umstellung siehe gitops-karibik 4d).
   Danach Control-Plane-Taint und `exclude-from-external-load-balancers` entfernt, Label `worker`.
-- **Load Balancer:** `10.0.1.4` als Dedicated-IP-Target in `fontaene-der-jugend` (6443) und
-  `port-royal` (80/443) aufnehmen.
+- **Load Balancer:** `fontaene-der-jugend` (6443) liegt außerhalb des Clusters und bekommt
+  `10.0.1.4` von Hand als privates Dedicated-Server-Target (Cloud Console). `port-royal` verwaltet
+  der hccm: Dafür braucht der Node die `providerID` der Robot-Servernummer
+  (`kubectl patch node sparrow-kube -p '{"spec":{"providerID":"hrobot://2479861"}}'`, nur einmal
+  setzbar), danach trägt der hccm ihn selbst ein. Beides am 2026-12-21 erledigt.
 
 ## Nächste Schritte
 
