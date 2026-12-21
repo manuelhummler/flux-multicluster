@@ -51,20 +51,24 @@ spec:
           path: /spec/suspend
           value: true
     # leere, ungenutzte DBs ohne Rolle im neuen Cluster
-    - patch: |
+    - target:
+        kind: Database
+        name: openfga
+      patch: |
         $patch: delete
         apiVersion: postgresql.cnpg.io/v1
         kind: Database
         metadata:
           name: openfga
-          namespace: hopps-prod
-    - patch: |
+    - target:
+        kind: Database
+        name: fin
+      patch: |
         $patch: delete
         apiVersion: postgresql.cnpg.io/v1
         kind: Database
         metadata:
           name: fin
-          namespace: hopps-prod
     - target:
         kind: HelmRelease
         name: hopps
