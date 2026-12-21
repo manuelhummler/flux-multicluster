@@ -17,10 +17,10 @@ Dokumentation der Kubernetes-Cluster und der zugrunde liegenden Hetzner-Infrastr
 | -------------- | ------------------ | ----------------- | ----------------- | --------------------------- |
 | `barbossa-kube`| Root-Server (groß) | `116.202.230.235` | `10.0.1.3/24` (VLAN) | Control-Plane + Worker (init) |
 | `gibbs-kube`   | Cloud-Server       | `88.99.225.74`    | `10.0.0.2`        | Control-Plane + Worker (joined) |
-| _(3. Node)_    | –                  | –                 | –                 | _geplant (für etcd-Quorum)_ |
+| `sparrow-kube`| Root-Server (ex captain-kube) | `46.4.68.185` | `10.0.1.4/24` (VLAN) | Control-Plane + Worker (joined 2026-12-21) |
 
-> Beide Nodes sind kombinierte Control-Plane-/Worker-Nodes (Taint entfernt, siehe Setup
-> Schritt 11). Für echtes HA-etcd-Quorum wird ein **dritter** Control-Plane-Node empfohlen.
+> Alle drei Nodes sind kombinierte Control-Plane-/Worker-Nodes (Taint entfernt, siehe Setup
+> Schritt 11). Seit 2026-12-21 hat etcd 3 Member und übersteht den Ausfall eines Nodes.
 
 ## Hetzner-Netzwerk
 

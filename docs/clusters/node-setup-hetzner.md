@@ -149,6 +149,7 @@ Private IPs pro Node:
 | --------------- | ------------ | ------------- |
 | `barbossa-kube` | Root-Server  | `10.0.1.3`    |
 | `gibbs-kube`    | Cloud-Server | `10.0.0.2`    |
+| `sparrow-kube`  | Root-Server  | `10.0.1.4`    |
 
 ## 6b. Admin-User anlegen (`hummli`)
 
@@ -464,8 +465,31 @@ und ICMP schließt – insbesondere die in Schritt 7 auf `0.0.0.0` exponierten M
 (`2381`, `10257`, `10259`) sowie `etcd` und `kubelet`. Rollout mit Lockout-Schutz, Regelwerk
 und Verifizierung: siehe [firewall-hetzner.md](firewall-hetzner.md).
 
+## 16. Dritter Control-Plane-Node (sparrow, 2026-12-21)
+
+`sparrow-kube` ist der neu installierte ehemalige `captain-kube` (Root-Server, `46.4.68.185`,
+i7-6700, 64 GB). Er ist nach den Schritten 1–6b, 15 und analog zu §13 als Control-Plane-Node
+beigetreten. Abweichungen gegenüber barbossa:
+
+- **Installation:** Ubuntu 26.04.1 LTS per `installimage`, Kernel 7.0.0-43.
+- **Platten:** 2× 512 GB NVMe als Software-RAID 1 (Swap 8 G, `/boot` 1 G, `/` 460 G); die
+  1-TB-NVMe **einzeln** als ext4 (Label `longhorn`) unter `/var/lib/longhorn`, per UUID mit
+  `nofail` in `/etc/fstab`. Longhorn/CNPG/Galera replizieren selbst über die Nodes.
+- **Netz:** NIC `enp0s31f6` statt `eno1`, VLAN `enp0s31f6.4000` mit `10.0.1.4/24` als eigene
+  Datei `/etc/netplan/60-vlan-tortuga.yaml`, kubelet `--node-ip=10.0.1.4`. Robot-Firewall aus.
+- **Pakete:** containerd gepinnt auf `2.4.1-2~ubuntu.26.04~resolute` (wie die anderen Nodes),
+  kubeadm/kubelet/kubectl `1.36.2-2.1`, alles auf `hold`.
+- **User:** `hummli` mit `--disabled-password` (nur Key, NOPASSWD-sudo); Root-Login aus, fail2ban.
+- **Firewall:** `node_pub_ips` auf **allen** Nodes um `46.4.68.185` ergänzt (vor dem Join!),
+  siehe [firewall-hetzner.md](firewall-hetzner.md).
+- **Join:** etcd-Snapshot vorher auf den Admin-Mac, dann `kubeadm join … --control-plane`.
+  Advertise-Adresse wie bei den anderen die öffentliche IP (Umstellung siehe gitops-karibik 4d).
+  Danach Control-Plane-Taint und `exclude-from-external-load-balancers` entfernt, Label `worker`.
+- **Load Balancer:** `10.0.1.4` als Dedicated-IP-Target in `fontaene-der-jugend` (6443) und
+  `port-royal` (80/443) aufnehmen.
+
 ## Nächste Schritte
 
 GitOps-Inbetriebnahme (FluxInstance / Repo-Anbindung) und das Ausrollen der Infrastruktur:
-siehe [gitops-karibik.md](gitops-karibik.md). Der 3. Control-Plane-Node (etcd-Quorum) wird
-analog zu §13 beigetreten.
+siehe [gitops-karibik.md](gitops-karibik.md). Offen aus Phase 4: MariaDB-Anti-Affinity,
+optional CNPG `instances: 3`, Control-Plane auf private IPs (gitops-karibik 4d).

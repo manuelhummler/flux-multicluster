@@ -23,7 +23,7 @@ define priv_if   = "eno1.4000"   # ⚠️ privates Interface      (barbossa: eno
 define priv_net     = 10.0.0.0/16                       # Hetzner VLAN tortuga / Cloud-Network
 define pod_net      = 172.22.0.0/16                     # Pod-Subnetz (kubeadm podSubnet)
 define svc_net      = 172.20.0.0/16                     # Service-Subnetz (kubeadm serviceSubnet)
-define node_pub_ips = { 116.202.230.235, 88.99.225.74 } # Public-IPs aller Cluster-Nodes (barbossa, gibbs) – 3. Node ergänzen
+define node_pub_ips = { 116.202.230.235, 88.99.225.74, 46.4.68.185 } # Public-IPs aller Cluster-Nodes (barbossa, gibbs, sparrow)
 define cp_lb_ip     = 142.132.246.190                   # Control-Plane-LB fontaene-der-jugend
 
 table inet filter {}
