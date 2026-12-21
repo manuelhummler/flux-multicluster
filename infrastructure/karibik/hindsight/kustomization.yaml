@@ -10,6 +10,9 @@ resources:
   - hindsight-tenants-encrypted.yaml
   # Hoppler von aussen: Ingress (UI), IngressRoute (Daten-API nur mit Hopplers Key), Cilium-Regel
   - hoppler.yaml
+  # claude.ai (Custom Connector) per OAuth ueber id.hummler.com an /mcp/hermes: Proxy hindsight-mcp-auth, Route,
+  # Cilium-Regeln (Doku 4g "claude.ai im Web")
+  - claude-mcp.yaml
 patches:
   # zweite Control Plane mit Hopplers Key (extraObjects im HelmRelease)
   - path: patch-hoppler-control-plane.yaml
@@ -38,3 +41,9 @@ secretGenerator:
   - name: hindsight-hoppler
     envs:
       - hindsight-hoppler-encrypted.env
+  # Proxy fuer claude.ai (claude-mcp.yaml): client-secret des Keycloak-Clients claude-hindsight (gleich wie
+  # keycloak-id-config/client-secret-claude-hindsight-encrypted.yaml) und cookie-secret (Pflicht fuer oauth2-proxy,
+  # Cookies werden nicht benutzt)
+  - name: hindsight-mcp-auth
+    envs:
+      - claude-mcp-encrypted.env

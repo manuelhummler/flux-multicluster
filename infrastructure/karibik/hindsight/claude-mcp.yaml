@@ -1,0 +1,319 @@
+# claude.ai (Web, Desktop, Mobil) am Hindsight-Gedaechtnis von "manuel", Bank hermes, als Custom Connector mit
+# OAuth ueber id.hummler.com (Doku 4g "claude.ai im Web"). Connector-URL: https://${HINDSIGHT_DOMAIN}/mcp/hermes
+#
+# Ablauf:
+#   1. claude.ai ruft /mcp/hermes ohne Token -> 401 mit WWW-Authenticate: Bearer resource_metadata=... (Middleware
+#      hindsight-mcp-challenge) -> liest die Protected Resource Metadata (RFC 9728) unter
+#      /.well-known/oauth-protected-resource/mcp/hermes -> Autorisierungsserver id.hummler.com, Realm hummler.
+#   2. Manuel meldet sich als hummli an (Client claude-hindsight, Code-Flow mit PKCE, Client-ID/-Secret im Connector).
+#   3. claude.ai schickt das Access Token als Bearer. Der Proxy hindsight-mcp-auth (oauth2-proxy) prueft Signatur,
+#      Aussteller, aud=claude-hindsight und Gruppe hindsight-mcp, ersetzt den Authorization-Header durch den
+#      Hindsight-Key von "manuel" (Secret hindsight-api-key, derselbe wie bei Hermes) und reicht an hindsight-api weiter.
+#
+# Nur der Pfad /mcp/hermes geht ueber diese Route (eine Bank, MCP). /v1 bleibt auf diesem Host zu. Der Key von
+# "manuel" verlaesst den Proxy-Pod nicht: er steht weder in einer Traefik-Middleware noch in cluster-secrets.
+
+# Protected Resource Metadata und Konfiguration des Proxys. "resource" muss exakt der URL entsprechen, die im
+# Connector eingetragen wird (ohne Schraegstrich am Ende).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hindsight-mcp-auth
+data:
+  prm.json: |
+    {
+      "resource": "https://${HINDSIGHT_DOMAIN}/mcp/hermes",
+      "resource_name": "Hindsight (Bank hermes)",
+      "authorization_servers": ["https://id.hummler.com/realms/hummler"],
+      "scopes_supported": ["openid"],
+      "bearer_methods_supported": ["header"]
+    }
+  # oauth2-proxy "alpha config": Upstreams, Header und Provider. Der Rest steht als Argument im Deployment.
+  alpha-config.yaml: |
+    server:
+      bindAddress: 0.0.0.0:4180
+    upstreamConfig:
+      upstreams:
+        # MCP-Server der Bank hermes. Pfad bleibt erhalten (/mcp/hermes...), Hindsight liest die Bank daraus.
+        # Zwei Eintraege: ohne "/" am Ende vergleicht oauth2-proxy exakt, mit "/" als Praefix.
+        - id: hindsight-mcp
+          path: /mcp/hermes
+          uri: http://hindsight-api.hindsight.svc.cluster.local:8888
+          # reflect und recall koennen auf der CPU dauern (Reranker), Default waere 30 s
+          timeout: 300s
+          flushInterval: 100ms
+        - id: hindsight-mcp-sub
+          path: /mcp/hermes/
+          uri: http://hindsight-api.hindsight.svc.cluster.local:8888
+          timeout: 300s
+          flushInterval: 100ms
+        # Protected Resource Metadata als Datei (ohne Anmeldung, siehe --skip-auth-route)
+        - id: prm
+          path: /.well-known/oauth-protected-resource/
+          uri: file:///var/www/prm/
+    # Der Bearer von claude.ai (Keycloak-Token) wird entfernt und durch den Hindsight-Key ersetzt. Hindsight nimmt den
+    # Key auch ohne "Bearer "-Praefix. Geschieht erst nach der Pruefung des Tokens (Header-Kette nach der Session).
+    injectRequestHeaders:
+      - name: Authorization
+        values:
+          - secretSource:
+              fromEnv: HINDSIGHT_API_KEY
+    providers:
+      - id: keycloak
+        provider: keycloak-oidc
+        clientID: claude-hindsight
+        clientSecretFile: /etc/oauth2-proxy-secrets/client-secret
+        code_challenge_method: S256
+        allowedGroups:
+          - hindsight-mcp
+        oidcConfig:
+          issuerURL: https://id.hummler.com/realms/hummler
+          emailClaim: email
+          groupsClaim: groups
+          # aud des Access Tokens muss claude-hindsight enthalten (Audience-Mapper im Client)
+          audienceClaims:
+            - aud
+          insecureAllowUnverifiedEmail: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hindsight-mcp-auth
+  labels:
+    app.kubernetes.io/name: hindsight-mcp-auth
+    app.kubernetes.io/component: mcp-auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hindsight-mcp-auth
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hindsight-mcp-auth
+        app.kubernetes.io/component: mcp-auth
+      annotations:
+        # bei Aenderungen an der ConfigMap hochzaehlen (eine geaenderte ConfigMap startet den Pod nicht neu)
+        hindsight-mcp-auth/config-version: "1"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --alpha-config=/etc/oauth2-proxy/alpha-config.yaml
+            - --email-domain=*
+            # claude.ai schickt ein Keycloak-Access-Token als Bearer; keine Cookie-Sessions
+            - --skip-jwt-bearer-tokens=true
+            # 401 statt Weiterleitung zum Login (claude.ai startet die Anmeldung selbst)
+            - --api-route=^/mcp/
+            - --skip-auth-route=GET=^/\.well-known/oauth-protected-resource/
+            - --skip-provider-button=true
+            - --silence-ping-logging=true
+            - --cookie-secure=true
+            - --cookie-name=_hindsight_mcp
+          env:
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hindsight-mcp-auth
+                  key: cookie-secret
+            - name: HINDSIGHT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hindsight-api-key
+                  key: HINDSIGHT_API_KEY
+          ports:
+            - name: http
+              containerPort: 4180
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/oauth2-proxy
+              readOnly: true
+            - name: prm
+              mountPath: /var/www/prm
+              readOnly: true
+            - name: secrets
+              mountPath: /etc/oauth2-proxy-secrets
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: hindsight-mcp-auth
+            items:
+              - key: alpha-config.yaml
+                path: alpha-config.yaml
+        # Datei liegt unter mcp/hermes, passend zu /.well-known/oauth-protected-resource/mcp/hermes
+        - name: prm
+          configMap:
+            name: hindsight-mcp-auth
+            items:
+              - key: prm.json
+                path: mcp/hermes
+        - name: secrets
+          secret:
+            secretName: hindsight-mcp-auth
+            items:
+              - key: client-secret
+                path: client-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hindsight-mcp-auth
+  labels:
+    app.kubernetes.io/name: hindsight-mcp-auth
+spec:
+  selector:
+    app.kubernetes.io/name: hindsight-mcp-auth
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http
+---
+# Zwei Pfade auf dem bestehenden Host (der Ingress des Charts schickt alles andere an die Control Plane, er
+# liefert auch das Zertifikat hindsight-tls). Prioritaet ueber der Ingress-Regel fuer "/".
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hindsight-mcp
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`${HINDSIGHT_DOMAIN}`) && (Path(`/mcp/hermes`) || PathPrefix(`/mcp/hermes/`))
+      priority: 200
+      middlewares:
+        - name: hindsight-mcp-challenge
+      services:
+        - name: hindsight-mcp-auth
+          port: 4180
+    - kind: Rule
+      match: Host(`${HINDSIGHT_DOMAIN}`) && Path(`/.well-known/oauth-protected-resource/mcp/hermes`)
+      priority: 200
+      middlewares:
+        - name: hindsight-mcp-prm-json
+      services:
+        - name: hindsight-mcp-auth
+          port: 4180
+  tls:
+    secretName: hindsight-tls
+---
+# Zeiger auf die Protected Resource Metadata. claude.ai wertet ihn nur auf einer 401 aus; auf anderen Antworten
+# stoert er nicht. Ohne ihn probiert claude.ai /.well-known/oauth-protected-resource/mcp/hermes selbst.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hindsight-mcp-challenge
+spec:
+  headers:
+    customResponseHeaders:
+      WWW-Authenticate: Bearer resource_metadata="https://${HINDSIGHT_DOMAIN}/.well-known/oauth-protected-resource/mcp/hermes"
+---
+# Die Datei hat keine Endung; ohne das waere sie text/plain
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hindsight-mcp-prm-json
+spec:
+  headers:
+    customResponseHeaders:
+      Content-Type: application/json
+---
+# Traefik -> Proxy (4180)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-to-mcp-auth-from-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: mcp-auth
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "4180"
+---
+# Proxy -> Daten-API (8888), beide Richtungen
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-mcp-auth-to-api
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: mcp-auth
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/component: api
+      toPorts:
+        - ports:
+            - port: "8888"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-to-api-from-mcp-auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: api
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/component: mcp-auth
+      toPorts:
+        - ports:
+            - port: "8888"
+---
+# Proxy -> id.hummler.com (OIDC-Discovery, JWKS). Die LB-IP hat ipMode VIP, Cilium leitet sie direkt auf die
+# Traefik-Pods um - "world" greift dafuer nicht, Ziel ist Traefik websecure (8443). Wie bei dtrack (Doku 4n).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-mcp-auth-to-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/component: mcp-auth
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8443"

@@ -1543,7 +1543,7 @@ Hermes markiert injizierte Erinnerungen im Chat mit 👁️ (`recall_indicator`)
 | --- | --- |
 | Chart-Update | Renovate bumpt `version` im HelmRelease; die Images hängen an der appVersion. API-Image ~9 GB: Rollout dauert. **Dabei die Extension prüfen:** die zwei Dateien unter `base/apps/hindsight/extensions/` mit dem neuen Tag im Hindsight-Repo vergleichen (`hindsight-extensions/static-keys-tenant/`), bei Änderungen übernehmen und `podAnnotations.hindsight-extensions/version` im HelmRelease mitziehen (sonst startet der Pod nicht neu). |
 | Benutzer hinzufügen | Key erzeugen (`openssl rand -hex 32`, nur ASCII, kein Komma), in `hindsight-tenants-encrypted.yaml` an die Liste hängen (`sops` im Verzeichnis `infrastructure/karibik` aufrufen, dort liegt `.sops.yaml`), Push, dann in dieser Reihenfolge anstoßen: `flux reconcile ks configs --with-source`, `flux reconcile ks hindsight`, `flux reconcile hr hindsight -n hindsight` (sonst bis zu 10 min Versatz). Das Schema `user_<name>` legt der API-Pod beim Start an (Migration über alle Benutzer der Liste). Zugriff von außen und eigene UI brauchen zusätzlich die Bausteine wie bei Hoppler (`hoppler.yaml`, Patch, Secret). |
-| Key rotieren | **Hoppler:** drei Stellen – `hindsight-tenants-encrypted.yaml`, `hindsight-hoppler-encrypted.env` (`HINDSIGHT_CP_DATAPLANE_API_KEY`), `configs/secret-encrypted.env` (`HINDSIGHT_HOPPLER_API_KEY`); danach die drei `flux reconcile`-Schritte wie bei „Benutzer hinzufügen“ (die Variablen aus `cluster-secrets` und die Benutzerliste kommen sonst zeitversetzt an – bis dahin `418` oder `401`, nie offen) und `kubectl -n hindsight rollout restart deploy/hindsight-hoppler-control-plane`. **Manuel:** zwei Stellen – `hindsight-api-key-encrypted.env` und `hindsight-tenants-encrypted.yaml`; danach Hermes neu starten und den Key in Claude Code (`~/.claude.json`) ersetzen. Der API-Pod startet über die Checksumme des Chart-Secrets von selbst neu. |
+| Key rotieren | **Hoppler:** drei Stellen – `hindsight-tenants-encrypted.yaml`, `hindsight-hoppler-encrypted.env` (`HINDSIGHT_CP_DATAPLANE_API_KEY`), `configs/secret-encrypted.env` (`HINDSIGHT_HOPPLER_API_KEY`); danach die drei `flux reconcile`-Schritte wie bei „Benutzer hinzufügen“ (die Variablen aus `cluster-secrets` und die Benutzerliste kommen sonst zeitversetzt an – bis dahin `418` oder `401`, nie offen) und `kubectl -n hindsight rollout restart deploy/hindsight-hoppler-control-plane`. **Manuel:** zwei Stellen – `hindsight-api-key-encrypted.env` und `hindsight-tenants-encrypted.yaml`; danach Hermes und den Proxy `hindsight-mcp-auth` (claude.ai) neu starten und den Key in Claude Code (`~/.claude.json`) ersetzen. Der API-Pod startet über die Checksumme des Chart-Secrets von selbst neu. |
 | Plugin-Update | `kubectl -n hermes exec deploy/hermes -c hermes-agent -- sh -c 'cd /opt/data && hermes plugins update hindsight'`, dann Pod-Neustart. Der Init-Container installiert nur, wenn das Verzeichnis fehlt. |
 | Embedder wechseln | Env im HelmRelease ändern, Rollout, dann `kubectl -n hindsight exec deploy/hindsight-api -- hindsight-admin reembed`. Ohne reembed startet der Server bei anderer Dimension nicht. |
 | Bank exportieren | `hindsight-admin export-bank` / `import-bank` im API-Pod (Migration, zweite Instanz). |
@@ -1592,7 +1592,7 @@ Entwurf und Plan: [Entwurf](../superpowers/specs/2026-12-11-hindsight-hoppler-te
 
 | Benutzer | Schema | Key liegt in | Wer ihn benutzt |
 | --- | --- | --- | --- |
-| `manuel` | `user_manuel` | `hindsight-api-key-encrypted.env`, `hindsight-tenants-encrypted.yaml` | Hermes-Plugin, Control Plane `hindsight.hummler.com`, Claude Code (Port-Forward) |
+| `manuel` | `user_manuel` | `hindsight-api-key-encrypted.env`, `hindsight-tenants-encrypted.yaml` | Hermes-Plugin, Control Plane `hindsight.hummler.com`, Claude Code (Port-Forward), claude.ai (Proxy `hindsight-mcp-auth`, Abschnitt „claude.ai im Web“) |
 | `hoppler` | `user_hoppler` | `hindsight-hoppler-encrypted.env`, `hindsight-tenants-encrypted.yaml`, `configs/secret-encrypted.env` | Hoppler von außen, Control Plane `hindsight-hoppler.hummler.com` |
 
 Zugang für Hoppler: API-Basis-URL `https://hindsight-hoppler.hummler.com` (REST unter `/v1/default/…`, MCP unter
@@ -1662,9 +1662,66 @@ Zuruf bzw. wenn es passt – kein Auto-Recall/Auto-Retain wie beim Hermes-Plugin
 `npx @vectorize-io/hindsight-coding-agents install claude-code --server self-hosted --api-url …` über Hooks, bewusst
 noch nicht eingerichtet: jedes `retain` kostet Aufrufe auf dem geteilten ChatGPT-Limit).
 
-Offen: Soll der Zugang dauerhaft werden, wäre ein Ingress-Pfad `/mcp` auf `hindsight.hummler.com` → `hindsight-api`
-denkbar – dann schützt nur noch der Bearer-Key (Entscheidung „Kein Ingress auf `/v1`“ oben), also nur mit
-Traefik-IP-Allowlist oder nach dem Keycloak-Cutover mit MCP-OAuth.
+### claude.ai im Web – OAuth über id.hummler.com (eingerichtet 2026-12-21)
+
+claude.ai (Web, Desktop, Mobil) erreicht dasselbe Gedächtnis (Schema `user_manuel`, Bank `hermes`) als
+**Custom Connector** unter `https://hindsight.hummler.com/mcp/hermes`. Der Port-Forward-Weg geht dafür nicht: die
+MCP-Aufrufe kommen von Anthropics Servern (`160.79.104.0/21`), nicht vom Laptop. claude.ai kann bei normalen Konten
+keinen festen `Authorization`-Header mitschicken (nur OAuth oder gar keine Anmeldung; feste Header sind eine Beta
+für einzelne Organisationen), und Hindsight self-hosted spricht selbst kein OAuth (das gibt es nur in Hindsight Cloud).
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Anmeldung | OAuth über Keycloak `id.hummler.com`, Realm `hummler`, Client `claude-hindsight` (vertraulich, PKCE, Rückweg `https://claude.ai/api/mcp/auth_callback`, Mapper `aud=claude-hindsight` und `groups`), Gruppe `hindsight-mcp` (Mitglied `hummli`) – alles Crossplane in `keycloak-id-config` | Die Vorgabe aus „Claude Code am selben Gedächtnis“: ein öffentlicher `/mcp`-Pfad nur mit OAuth. Client-ID und Secret werden im Connector eingetragen, kein Dynamic Client Registration (sonst legte jede Verbindung einen neuen Client im Realm an). |
+| Prüfung des Tokens | Proxy **`hindsight-mcp-auth`** (oauth2-proxy `v7.15.6` als eigenes Deployment im Namespace `hindsight`, kein Chart, keine Sessions/Redis): `--skip-jwt-bearer-tokens` prüft Signatur, Aussteller, Ablauf, `aud=claude-hindsight` und `allowedGroups: [hindsight-mcp]`; ohne oder mit ungültigem Token `401` (`--api-route`), falsche Gruppe `403` | oauth2-proxy ist im Cluster schon bekannt (4n) und geprüft, statt eigener JWT-Prüfung in einer Hindsight-Extension. Getestet 2026-12-21 lokal gegen einen Mock-Aussteller: gültig → durch, falsches `aud`, falscher Aussteller, abgelaufen, ohne Token → `401`, falsche Gruppe → `403`, `/v1/…` und andere Banks → `404`. |
+| Key zur API | Der Proxy **ersetzt** den `Authorization`-Header durch den Key von `manuel` (`injectRequestHeaders` aus dem Secret `hindsight-api-key`, Umgebungsvariable im Pod; auch ein zweiter, mitgeschickter Header kommt nicht durch) | Anders als bei Hoppler steht der Key in keiner Traefik-`Middleware` und nicht in `cluster-secrets`, sondern nur im Proxy-Pod. Der Proxy reicht nur `/mcp/hermes` und `/mcp/hermes/…` weiter. |
+| Discovery | `401` trägt über die Traefik-Middleware `hindsight-mcp-challenge` `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/hermes"`; die Datei (RFC 9728, `resource` = Connector-URL, `authorization_servers` = Realm `hummler`) liefert der Proxy aus einer ConfigMap, `Content-Type` setzt die Middleware `hindsight-mcp-prm-json` | Claude liest den Autorisierungsserver nur aus diesen Metadaten. Fehlt der Header, probiert Claude genau diesen Pfad selbst. |
+| Netz | IngressRoute `hindsight-mcp` auf `hindsight.hummler.com` (Priorität 200 vor dem Ingress der Control Plane), Cilium: Traefik → Proxy 4180, Proxy → API 8888, Proxy → Traefik-Pods 8443 (JWKS von `id.hummler.com`, VIP wie bei dtrack) | `/v1` bleibt auf diesem Host zu. Keine IP-Allowlist auf Anthropics Bereich: Traefik sieht die Client-IP heute nicht verlässlich, und der Bereich gilt für alle Claude-Nutzer. |
+| Dauer der Anmeldung | claude.ai fordert `offline_access` an, weil Keycloak es anbietet; damit hält die Verbindung so lange wie die Offline-Session im Realm (Keycloak-Default 30 Tage ohne Nutzung) | Ohne Offline-Token wäre nach Ende der SSO-Session (Default 10 h) eine neue Anmeldung nötig. |
+
+Dateien: [karibik/hindsight/claude-mcp.yaml](../../infrastructure/karibik/hindsight/claude-mcp.yaml) (ConfigMap,
+Deployment, Service, IngressRoute, Middlewares, Cilium), `karibik/hindsight/claude-mcp-encrypted.env` (Secret
+`hindsight-mcp-auth`: `client-secret`, `cookie-secret`),
+[keycloak-id-config/client-claude-hindsight.yaml](../../infrastructure/karibik/keycloak-id-config/client-claude-hindsight.yaml),
+`client-secret-claude-hindsight-encrypted.yaml` (derselbe `client-secret`), Gruppe in `groups.yaml`, Mitgliedschaft in
+`hummler-user.yaml`.
+
+**Connector in claude.ai anlegen (einmalig):**
+
+1. Client-Secret lesen:
+   `sops --config infrastructure/karibik/.sops.yaml -d infrastructure/karibik/hindsight/claude-mcp-encrypted.env | grep client-secret`
+2. claude.ai → Einstellungen → Connectors → „Custom Connector hinzufügen“: Name `Hindsight`, URL
+   `https://hindsight.hummler.com/mcp/hermes` (ohne `/` am Ende, muss zu `resource` passen), unter „Erweiterte
+   Einstellungen“ OAuth Client ID `claude-hindsight` und das Secret.
+3. „Verbinden“ → Login auf `id.hummler.com` als `hummli` → zurück in claude.ai. Danach im Chat über das
+   Werkzeug-Menü einschalten. Der Connector gilt dann auch in Claude Desktop und Mobil.
+
+**Prüfen:**
+
+```bash
+kubectl -n hindsight get pods -l app.kubernetes.io/name=hindsight-mcp-auth
+curl -s https://hindsight.hummler.com/.well-known/oauth-protected-resource/mcp/hermes          # JSON
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://hindsight.hummler.com/mcp/hermes        # 401
+curl -s -D - -o /dev/null -X POST https://hindsight.hummler.com/mcp/hermes | grep -i www-auth  # resource_metadata=…
+kubectl -n hindsight logs deploy/hindsight-mcp-auth --tail=50                                   # Auth-Fehler mit Grund
+```
+
+**Stolpersteine:**
+
+- **„Couldn't reach the MCP server“** in claude.ai, Proxy sieht Anfragen, Keycloak nicht → Discovery: die
+  Metadaten-URL oben muss JSON liefern und `resource` exakt der eingetragenen URL entsprechen.
+- **„Authorization with the MCP server failed“** → Client-Secret oder Rückweg falsch (Keycloak-Log `invalid_redirect_uri`
+  / `unauthorized_client`), oder der Proxy lehnt das Token ab (Log: `audience`, `issuer`, `403` = Gruppe fehlt).
+- **Proxy startet nicht** (`failed to discover OIDC configuration`) → Egress zu den Traefik-Pods (8443) oder
+  `id.hummler.com` nicht erreichbar.
+- **Lange Antworten brechen ab** → `timeout` der Upstreams (300 s) in der ConfigMap; danach
+  `hindsight-mcp-auth/config-version` im Deployment hochzählen (eine geänderte ConfigMap startet den Pod nicht neu).
+- **Zugang entziehen** → `hummli` aus der Gruppe `hindsight-mcp` nehmen (in `hummler-user.yaml`, `exhaustive: false`:
+  zusätzlich in der Konsole entfernen) oder den Connector in claude.ai trennen; Offline-Sessions des Clients in der
+  Keycloak-Konsole (Clients → `claude-hindsight` → Sessions) beenden.
+
+Alle Tools des MCP-Servers stehen zur Verfügung, auch Löschen von Memories und Banks. Einschränken ginge nur global über
+`HINDSIGHT_API_MCP_ENABLED_TOOLS` (gilt dann auch für Claude Code und Hoppler).
 
 ## 4h. GitLab Runner – CI-Jobs für gitlab.com (vorbereitet 2026-11-25)
 

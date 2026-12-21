@@ -1,0 +1,74 @@
+# Client fuer claude.ai (Custom Connector "Hindsight") am MCP-Server von Hindsight, Bank hermes
+# (https://hindsight.hummler.com/mcp/hermes). claude.ai meldet den Benutzer per Code-Flow mit PKCE an und schickt das
+# Access Token als Bearer; der Proxy hindsight-mcp-auth (karibik/hindsight/claude-mcp.yaml) prueft es (Aussteller,
+# aud=claude-hindsight, Gruppe hindsight-mcp) und reicht die Anfrage mit dem Hindsight-Key von "manuel" weiter.
+# Client-ID und Secret traegt Manuel beim Anlegen des Connectors unter "Erweiterte Einstellungen" ein (kein DCR).
+# Secret: client-secret-claude-hindsight-encrypted.yaml (hier) und karibik/hindsight/claude-mcp-encrypted.env.
+# Doku: gitops-karibik.md, Abschnitt 4g "claude.ai im Web".
+apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+kind: Client
+metadata:
+  name: claude-hindsight
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientId: claude-hindsight
+    name: claude.ai -> Hindsight (MCP)
+    enabled: true
+    accessType: CONFIDENTIAL
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    implicitFlowEnabled: false
+    serviceAccountsEnabled: false
+    pkceCodeChallengeMethod: S256
+    # Rueckweg der gehosteten Claude-Apps (Web, Desktop, Mobil), siehe claude.com/docs/connectors/building/authentication
+    validRedirectUris:
+      - https://claude.ai/api/mcp/auth_callback
+    clientSecretSecretRef:
+      name: claude-hindsight-client-secret
+      key: client-secret
+---
+# aud=claude-hindsight im Access Token: daran erkennt der Proxy, dass das Token fuer diesen MCP-Server ausgestellt
+# wurde (Tokens anderer Clients im Realm, z. B. oauth2-proxy oder grafana, kommen nicht durch).
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: AudienceProtocolMapper
+metadata:
+  name: claude-hindsight-audience
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: claude-hindsight
+    name: aud
+    includedClientAudience: claude-hindsight
+    addToAccessToken: true
+    addToIdToken: false
+---
+# Gruppen-Claim "groups" (ohne Pfad): der Proxy laesst nur die Gruppe hindsight-mcp durch
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: GroupMembershipProtocolMapper
+metadata:
+  name: claude-hindsight-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: claude-hindsight
+    name: groups
+    claimName: groups
+    fullPath: false
+    addToAccessToken: true
+    addToIdToken: false
+    addToUserinfo: false
