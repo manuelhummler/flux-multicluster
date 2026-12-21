@@ -3,10 +3,10 @@ kind: Cluster
 metadata:
   name: postgres-cluster
 spec:
-  # 2 Instanzen = Primary + 1 Streaming-Replica, eine je Node (CNPG verteilt per Anti-Affinity).
+  # 3 Instanzen = Primary + 2 Streaming-Replicas, eine je Node (CNPG verteilt per Anti-Affinity).
   # Failover uebernimmt der Operator in Sekunden, ein Quorum ist bei CNPG nicht noetig.
-  # Beim 3. Node optional auf 3 erhoehen.
-  instances: 2
+  # Seit 2026-12-21 (3. Node sparrow) von 2 auf 3 erhoeht.
+  instances: 3
   primaryUpdateStrategy: unsupervised
   storage:
     size: 10Gi
