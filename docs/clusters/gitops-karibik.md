@@ -1734,6 +1734,12 @@ kubectl -n hindsight logs deploy/hindsight-mcp-auth --tail=50                   
   `id.hummler.com` nicht erreichbar.
 - **Lange Antworten brechen ab** → `timeout` der Upstreams (300 s) in der ConfigMap; danach
   `hindsight-mcp-auth/config-version` im Deployment hochzählen (eine geänderte ConfigMap startet den Pod nicht neu).
+- **claude.ai meldet nach dem Login „Anfrage … abgelehnt“, Proxy-Log `Invalid authorization via session (unauthorized)` mit
+  `POST /mcp/hermes … 403`** → im Token fehlt die Gruppe `hindsight-mcp`. Am 2026-12-22 so passiert: Crossplane hatte die
+  neu ergänzte Gruppe in `hummler-user.yaml` nie übernommen (`groupIdsRefs` werden per Default nur aufgelöst, solange
+  `groupIds` leer ist), meldete aber `Synced=True`. Seitdem `policy.resolve: Always` an jedem Eintrag. Prüfen:
+  `kubectl -n keycloak-id-config get groups.user.keycloak.m.crossplane.io hummler-hummli-groups -o yaml` (Anzahl in
+  `groupIds` = Anzahl in `groupIdsRefs`). Danach den Connector in claude.ai trennen und neu verbinden (neues Token).
 - **Zugang entziehen** → `hummli` aus der Gruppe `hindsight-mcp` nehmen (in `hummler-user.yaml`, `exhaustive: false`:
   zusätzlich in der Konsole entfernen) oder den Connector in claude.ai trennen; Offline-Sessions des Clients in der
   Keycloak-Konsole (Clients → `claude-hindsight` → Sessions) beenden.
