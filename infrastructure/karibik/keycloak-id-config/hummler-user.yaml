@@ -40,8 +40,16 @@ spec:
       name: hummler
     userIdRef:
       name: hummler-hummli
+    # resolve: Always - sonst loest Crossplane die Refs nur auf, solange groupIds leer ist (IfNotPresent): eine spaeter
+    # ergaenzte Gruppe wuerde nie uebernommen, obwohl die Ressource Synced=True meldet (2026-12-22 bei hindsight-mcp).
     groupIdsRefs:
       - name: kube-admins
+        policy:
+          resolve: Always
       - name: dtrack-admins
+        policy:
+          resolve: Always
       - name: hindsight-mcp
+        policy:
+          resolve: Always
     exhaustive: false
