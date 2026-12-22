@@ -53,7 +53,7 @@ Cluster-Secrets.
 | neu | **Renovate** (self-hosted) als CronJobs für GitHub `flux-multicluster` und GitLab `hummler-gbr/pro-makler`, ersetzt die Mend-App (siehe 4f) | **läuft seit 2026-11-18** (Bot `manuel-bot-user`); Mend-App am 2026-11-19 entfernt, ihre PRs/Branches/Dashboard geschlossen; offen: Onboarding-MR !1 in pro-makler mergen |
 | neu | **GitLab Runner** (Gruppen-Runner `einfach-genossenschaft`, Kubernetes-Executor, `concurrent: 10`), siehe 4h | **vorbereitet 2026-11-25**; offen: Runner in GitLab anlegen, Token per sops eintragen, Push |
 | neu | **Reposilite** (Maven-Proxy inkl. Jmix premium für die CI, Gradle-Init-Skript im Runner, monatlicher Cache-Cleanup), siehe 4i | **vorbereitet 2026-11-25**; offen: Jmix-Zugangsdaten per sops eintragen, Push, Gradle-Build testen |
-| 4 | captain-kube leerräumen & als 3. Node rejoinen; **danach** Control-Plane auf private IPs (siehe 4d) | **in Arbeit** – hopps als letzte App umgezogen 2026-12-21, captain-kube neu installiert und als `sparrow-kube` (3. Control-Plane-Node, etcd 3/3) beigetreten 2026-12-21 (siehe node-setup-hetzner §16); beide LBs mit sparrow; offen: MariaDB-Anti-Affinity, CNPG `instances: 3`, Control-Plane auf private IPs |
+| 4 | captain-kube leerräumen & als 3. Node rejoinen; **danach** Control-Plane auf private IPs (siehe 4d) | **erledigt 2026-12-22** – hopps als letzte App umgezogen 2026-12-21, captain-kube neu installiert und als `sparrow-kube` (3. Control-Plane-Node, etcd 3/3) beigetreten 2026-12-21 (siehe node-setup-hetzner §16); beide LBs mit sparrow; Galera und CNPG auf 3 Nodes verteilt, Control-Plane auf private IPs umgestellt 2026-12-22 (4d) – **Phase 4 erledigt** |
 
 ---
 
@@ -458,6 +458,23 @@ Entity `kube-apiserver` wieder und der karibik-Patch wird überflüssig.
 4. Cilium: `kubectl -n cilium exec ds/cilium -- cilium ip-cache list | grep kube-apiserver` zeigt die
    privaten Node-IPs. Danach kann `infrastructure/karibik/cloudnative-pg/patch-webhook-policy.yaml`
    entfallen (optional – `host`/`remote-node` zuzulassen ist weiterhin korrekt).
+
+**Umgesetzt 2026-12-22** (alle 3 Nodes, etcd 3/3, `kubernetes`-Endpoints 10.0.0.2/10.0.1.3/10.0.1.4,
+Regel 8 entfernt). Abweichungen vom Ablauf oben – **so beim nächsten Mal**:
+
+- **Erst auf allen Nodes neue Zertifikate** (etcd server/peer mit öffentlicher **und** privater IP,
+  apiserver mit allen Node-IPs + LB in `certSANs`), **dann** die etcd-URLs umstellen. etcd prüft beim
+  Peer-Verbindungsaufbau die Quell-IP gegen das Peer-Zertifikat: barbossa wurde vor gibbs' neuem
+  Zertifikat umgestellt und lehnte den Leader gibbs ~3 min ab → ~1,5 min 503 auf id/time, Controller
+  starteten wegen verlorener Leases einmal neu.
+- Pro Node in drei Schritten: `listen-*` auf beide IPs → `etcdctl member update` (Peer privat) →
+  advertise/listen nur privat. Vor dem Leader-Node `etcdctl move-leader`.
+- `/etc/kubernetes/kubelet.conf` auf barbossa und gibbs zeigt auf den LB `142.132.246.190:6443`
+  (übersteht apiserver-Neustarts). sparrow sowie `controller-manager.conf`/`scheduler.conf` zeigen
+  noch lokal auf die eigene Public-IP (unkritisch, vereinheitlichbar).
+- `--initial-cluster` in `etcd.yaml` enthält teils noch Public-IPs (bei bestehenden Membern ignoriert).
+- Backups: etcd-Snapshot `~/Backups/etcd-before-4d-2026-12-22/` (Admin-Mac), pro Node
+  `/root/backup-4d-20261222/` inkl. alter Zertifikate.
 
 **Lernpfad:** passt zu den offenen etcd-Themen (advertise vs. listen, Peer-URL/SAN-Zusammenhang,
 `member update`) in [docs/learning/README.md](../learning/README.md).
