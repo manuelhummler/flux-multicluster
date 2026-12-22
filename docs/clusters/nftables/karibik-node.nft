@@ -67,10 +67,7 @@ table inet filter {
     # Alternative mit fester Admin-IP/VPN (admin_ips oben einkommentieren):
     # iifname $pub_if ip saddr $admin_ips tcp dport 22 accept
 
-    # Cluster-Peers über Public-IPs: etcd (2379/2380) + kube-apiserver (6443).
-    # Nötig, solange etcd/apiserver ihre Public-IP advertisen (kubeadm-Default ohne
-    # localAPIEndpoint.advertiseAddress). Traffic ist mTLS-verschlüsselt.
-    iifname $pub_if ip saddr $node_pub_ips tcp dport { 2379, 2380, 6443 } accept
+    # Cluster-Peers: etcd (2379/2380) + kube-apiserver (6443) laufen seit 2026-12-22 über das private Netz (priv_if), nicht mehr öffentlich.
 
     # OPTIONAL: nur falls der Control-Plane-LB Public-Targets nutzt (statt privates Netz)
     # iifname $pub_if ip saddr $cp_lb_ip tcp dport 6443 accept

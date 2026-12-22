@@ -98,7 +98,7 @@ Datei: [`nftables/karibik-node.nft`](nftables/karibik-node.nft) → wird zu `/et
 | 5 | ICMP / ICMPv6 accept                                    | Ping, **Path-MTU-Discovery** (MTU 1400 im VLAN!), IPv6 Neighbor Discovery |
 | 6 | DHCP-Antworten (`67→68`) auf `pub_if`                   | Hetzner Cloud vergibt die Public-IP per DHCP                |
 | 7 | `pub_if` → `tcp 22` accept, max. 6 neue Verbindungen/min **pro Quell-IP** (dynamisches Set `ssh_ratelimit`) | SSH von überall (Admin wechselt Standort/IP); Brute-Force gebremst, ohne dass ein Scanner den Admin aussperren kann |
-| 8 | `pub_if` + `node_pub_ips` → `tcp {2379,2380,6443}` accept | etcd-Peers / apiserver zwischen den Nodes (siehe oben)    |
+| 8 | ~~`pub_if` + `node_pub_ips` → `tcp {2379,2380,6443}` accept~~ | **entfernt 2026-12-22**: etcd/apiserver advertisen private IPs (gitops-karibik 4d) |
 | – | *(optional)* `pub_if` + `cp_lb_ip` → `tcp 6443`         | nur falls Control-Plane-LB Public-Targets nutzt             |
 | 9 | `pub_if` → `log "nft-drop-in:"` (5/min)                 | geblockte Scans sichtbar in `journalctl -k`                 |
 | – | **Policy `drop`**                                       | alles andere auf dem Public-Interface: zu                   |
@@ -282,5 +282,5 @@ ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password hummli@116.2
 - [x] `barbossa-kube`: nftables aktiv (`eno1`/`eno1.4000`), Cluster-Health ok (Nodes `Ready`, beide etcd `Running`, Cilium `OK`) – 2026-10-10
 - [x] `nmap`-Verifizierung von außen: beide Nodes nur `22` open, alle ⛔-Ports sowie `80`/`443`/`6443` `filtered` – 2026-10-10
 - [x] 3. Node `sparrow-kube`: `node_pub_ips` auf allen Nodes um `46.4.68.185` ergänzt (barbossa/gibbs einzeln mit Rückfall-Timer, Backup `/etc/nftables.conf.bak-20261221`), Firewall auf sparrow aktiv (`enp0s31f6`/`enp0s31f6.4000`) – 2026-12-21
-- [ ] Später (optional): `advertiseAddress` auf private IPs umstellen → Regel 8 entfällt
+- [x] `advertiseAddress` auf private IPs umgestellt, Regel 8 auf allen Nodes entfernt (`node_pub_ips` bleibt definiert, ungenutzt) – 2026-12-22
 - [ ] Später (optional): SSH auf feste Admin-IP/VPN einschränken (`admin_ips` einkommentieren)
