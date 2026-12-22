@@ -1,8 +1,10 @@
 # Quellen der Previews (Doku 4j):
-# - beg-merge-requests: alle offenen MRs von einfach-genossenschaft/beg-verwaltung, hoechstens 8 gleichzeitig,
-#   Exportiert pro MR id (MR-Nummer), sha, branch, author, title.
-#   Abbau ohne Merge: "[no-preview]" in den MR-Titel (resourceset.yaml). Label "preview::pause" friert eine Preview
-#   ein (skip.labels pausiert nur die Aktualisierung des Inputs, entfernt ihn nicht).
+# - beg-merge-requests: offene MRs von einfach-genossenschaft/beg-verwaltung mit dem Label "preview", hoechstens 8
+#   gleichzeitig (die mit der hoechsten Nummer). Exportiert pro MR id (MR-Nummer), sha, branch, author, title.
+#   Die CI von beg-verwaltung baut die Images nach demselben Label (.gitlab-ci.yml); nachtraeglich gesetzt braucht
+#   der MR eine neue Pipeline, sonst fehlen sie.
+#   Abbau ohne Merge: Label "preview" entfernen oder "[no-preview]" in den MR-Titel (resourceset.yaml).
+#   Label "preview::pause" friert eine Preview ein (skip.labels pausiert nur die Aktualisierung des Inputs, entfernt ihn nicht).
 # - beg-main: der Branch main -> dauerhafte Preview beg-main (Ziel von test_e2e nach dem Merge).
 # defaultValues.kind unterscheidet beide im ResourceSet (resourceset.yaml).
 # Takt: alle 2 Minuten (kein Webhook-Receiver; bei Bedarf Flux-Receiver type gitlab ergaenzen).
@@ -20,6 +22,8 @@ spec:
     name: gitlab-token
   filter:
     limit: 8
+    labels:
+      - "preview"
   skip:
     labels:
       - "preview::pause"
