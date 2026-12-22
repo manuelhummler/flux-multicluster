@@ -1,0 +1,11 @@
+# Traefik-Basic-Auth. Die htpasswd-Zeile(n) liegen im Secret abi-basic-auth
+# (Key "users"), das per SOPS im Overlay verschluesselt ist. Der Ingress bindet
+# diese Middleware per Annotation ein (abi-ergebnisse-abi-basic-auth@kubernetescrd).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: abi-basic-auth
+  namespace: abi-ergebnisse
+spec:
+  basicAuth:
+    secret: abi-basic-auth

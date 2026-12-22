@@ -2437,6 +2437,37 @@ kubectl --context karibik -n cilium get pods -l k8s-app=hubble-relay
 - **Speicher wächst:** Prometheus begrenzt sich selbst auf 45 GB (`retentionSize`), Loki auf 14 Tage.
   Für mehr Platz die PVC in der HelmRelease vergrößern (Longhorn erweitert online).
 
+## 4p. abi-ergebnisse – statische Seite hinter Basic Auth (eingerichtet 2026-12-22)
+
+Private Abi-Treffen-Ergebnisseite (`gitlab.com/Hummli/abi-ergebnisse`) unter
+`abi.hummler.com`, nur mit Basic Auth erreichbar.
+
+**Serving:** Die Seite (HTML/JS + ~14 MB Fotos) ist zu groß für eine ConfigMap
+(etcd-1-MB-Limit). Statt dessen baut die **GitLab-CI** des App-Repos per Kaniko ein
+winziges `nginx-unprivileged`-Image (`Dockerfile` + `.gitlab-ci.yml`) und pusht es in
+die Projekt-Registry `registry.gitlab.com/hummli/abi-ergebnisse`. Die Fotos sind ins
+Image gebacken (offline-fest, keine Google-Fotos-Links mehr zur Laufzeit).
+
+**Cluster (`infrastructure/karibik/abi-ergebnisse` + base `apps/abi-ergebnisse`):**
+- Deployment (1 Replica, Image `:latest`, `imagePullPolicy: Always`), Service, Ingress
+  (`ingressClassName: traefik`, cert-manager `letsencrypt-prod`, TLS `abi-ergebnisse-tls`).
+- Basic Auth über Traefik-`Middleware` `abi-basic-auth` (Ingress-Annotation
+  `traefik.ingress.kubernetes.io/router.middlewares: abi-ergebnisse-abi-basic-auth@kubernetescrd`).
+- SOPS-Secrets (`secrets-encrypted.yaml`): `abi-basic-auth` (htpasswd, Key `users`) und
+  `registry-pull` (`dockerconfigjson` aus einem GitLab Deploy-Token mit `read_registry`).
+- Namespace Pod-Security `restricted`; nginx-unprivileged erfüllt das (non-root, Port 8080).
+- Orchestrierung in `clusters/karibik/infrastructure.yaml`: `dependsOn: [traefik, cluster-issuer]`.
+
+**Zugangsdaten / Token:**
+- Basic-Auth-htpasswd neu setzen: `htpasswd -nbB <user> <pass>` → Zeile als Key `users`
+  per `sops infrastructure/karibik/abi-ergebnisse/secrets-encrypted.yaml` eintragen.
+- Registry-Pull: GitLab Deploy-Token (Scope `read_registry`) im App-Projekt, als
+  `.dockerconfigjson` für `registry.gitlab.com` ins selbe SOPS-Secret.
+
+**Inhalt aktualisieren:** Im App-Repo ändern → Push auf `main` → CI baut neues `:latest` →
+da der Tag gleich bleibt, triggert Flux nicht automatisch: `kubectl -n abi-ergebnisse
+rollout restart deploy/abi-ergebnisse` zieht das neue Bild.
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):

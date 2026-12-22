@@ -1,0 +1,28 @@
+# Traefik-Ingress mit cert-manager (Let's Encrypt) und Basic Auth.
+# DNS: *.hummler.com zeigt per Wildcard auf karibik, kein eigener Eintrag noetig.
+# Die middlewares-Annotation referenziert <namespace>-<middleware>@kubernetescrd.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: abi-ergebnisse
+  namespace: abi-ergebnisse
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: abi-ergebnisse-abi-basic-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: abi.hummler.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: abi-ergebnisse
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - abi.hummler.com
+      secretName: abi-ergebnisse-tls

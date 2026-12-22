@@ -1025,3 +1025,31 @@ spec:
       kind: HelmRelease
       name: alloy
       namespace: monitoring
+---
+# abi-ergebnisse: statische Seite hinter Basic Auth (Doku gitops-karibik.md 4p).
+# Bild aus der GitLab-Projekt-Registry; Secrets (htpasswd + registry-pull) per SOPS.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: abi-ergebnisse
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: traefik
+    - name: cluster-issuer
+  path: ./infrastructure/karibik/abi-ergebnisse
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: abi-ergebnisse
+      namespace: abi-ergebnisse

@@ -1,0 +1,9 @@
+# Namespace fuer die statische Abi-Ergebnisse-Seite. Pod-Security "restricted":
+# das nginx-unprivileged-Image laeuft als non-root auf 8080 und erfuellt das.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: abi-ergebnisse
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.31

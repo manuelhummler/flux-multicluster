@@ -1,0 +1,57 @@
+# Serviert das in der GitLab-CI gebaute nginx-Image mit der fertigen Seite.
+# Bild-Tag :latest + imagePullPolicy Always -> Erst-Rollout zieht das Bild.
+# Spaetere Inhaltsaenderungen (gleicher Tag) brauchen ein `kubectl rollout restart`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: abi-ergebnisse
+  namespace: abi-ergebnisse
+  labels:
+    app: abi-ergebnisse
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: abi-ergebnisse
+  template:
+    metadata:
+      labels:
+        app: abi-ergebnisse
+    spec:
+      imagePullSecrets:
+        - name: registry-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101          # uid des nginx-unprivileged-Images
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: registry.gitlab.com/hummli/abi-ergebnisse:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              memory: 64Mi
