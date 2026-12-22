@@ -1,7 +1,7 @@
 # hopps-prod auf karibik: Manifeste aus hopps-app/hopps.cloud (./infrastructure/hopps/overlays/prod), unveraendert.
 # Karibik-Spezifisches als Patches (nur hier, captain-kube bleibt unberuehrt):
 #   - App-Pods auf die grossen Nodes (Label hummler.com/node-size=large: barbossa, sparrow; gibbs hat nur 7,5 GiB RAM),
-#     Postgres bleibt auf barbossa-kube (strict-local Longhorn-Volumes liegen dort) + Requests
+#     Postgres mit 2 Instanzen, eine pro grossem Node (barbossa + sparrow) + Requests
 #   - CNPG-Backup (Barman) nach DigitalOcean Spaces s3://hopps/karibik-hopps-prod/ (Secret + ScheduledBackup in
 #     infrastructure/karibik/hopps/prod, Kustomization hopps-platform)
 # Umgezogen von captain-kube am 2026-12-21 (Dump/Restore, Spec docs/superpowers/specs/2026-12-17-hopps-migration-design.md).
@@ -100,9 +100,16 @@ spec:
         metadata:
           name: postgres-cluster
         spec:
+          # 2 Instanzen (Primary + Streaming-Replica) auf den grossen Nodes, zwingend eine pro Node:
+          # instance-1 bleibt auf barbossa (strict-local Volume liegt dort), die neue Replica kommt
+          # auf sparrow. Faellt ein Node aus, uebernimmt CNPG in Sekunden (asynchrone Replikation, seit 2026-12-22).
+          instances: 2
           affinity:
             nodeSelector:
-              kubernetes.io/hostname: barbossa-kube
+              hummler.com/node-size: large
+            enablePodAntiAffinity: true
+            podAntiAffinityType: required
+            topologyKey: kubernetes.io/hostname
           backup:
             retentionPolicy: "30d"
             barmanObjectStore:
