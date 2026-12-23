@@ -393,7 +393,7 @@ spec:
 ---
 # keycloak – Namespace-weite Cilium-Policies (inkl. allow-acme) fuer alle Keycloak-Instanzen im Namespace keycloak.
 # Die fruehere Instanz "keycloak" (Test-Kopie des alten Keycloak, auth.karibik.hummler.com) ist am 2026-12-16
-# entfallen: Neuaufbau als Instanz "id" (Kustomization keycloak-id). keycloak-beg und keycloak-id haengen hiervon ab.
+# entfallen: Neuaufbau als Instanz "id" (Kustomization keycloak-id). keycloak-id haengt hiervon ab.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -625,39 +625,6 @@ spec:
       name: reposilite
       namespace: reposilite
 ---
-# keycloak-beg: Keycloak-Instanz "beg" + Realm-Import fuer die Preview-Umgebungen von beg-verwaltung, Doku 4j.
-# Bewusst OHNE postBuild.substituteFrom: der Realm-Import enthaelt ${DEMO_PASSWORD}/${E2E_ADMIN_SECRET} als
-# Operator-Placeholders (KeycloakRealmImport.spec.placeholders), Flux darf sie nicht ersetzen.
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: keycloak-beg
-  namespace: flux-system
-spec:
-  timeout: 10m0s
-  interval: 10m0s
-  sourceRef:
-    kind: GitRepository
-    name: flux-system
-  dependsOn:
-    - name: keycloak-operator
-    - name: cloudnative-pg-cluster
-    - name: cert-manager
-    - name: traefik
-    # Cilium-Policies des Namespace keycloak (karibik/keycloak/networkPolicy.yaml)
-    - name: keycloak
-  path: ./infrastructure/karibik/keycloak-beg
-  prune: true
-  decryption:
-    provider: sops
-    secretRef:
-      name: sops-age
-  healthChecks:
-    - apiVersion: apps/v1
-      kind: StatefulSet
-      name: beg
-      namespace: keycloak
----
 # crossplane: Crossplane-Core (v2) per Helm. Verwaltet Dinge ausserhalb des Clusters als Ressourcen; erste Nutzung
 # ist der Inhalt des Keycloak "id" (id.hummler.com), siehe docs/superpowers/specs/2026-12-16-keycloak-id-crossplane-design.md.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -764,8 +731,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  dependsOn:
-    - name: keycloak-beg
   path: ./infrastructure/karibik/spikes
   prune: true
 ---
