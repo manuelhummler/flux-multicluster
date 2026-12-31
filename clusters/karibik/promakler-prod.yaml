@@ -1,0 +1,89 @@
+# Pro Makler PRODUKTION unter https://promakler.hummler.com (Keycloak https://auth.promakler.hummler.com).
+# Manifeste im GitLab-Repo hummler-gbr/pro-makler unter deployment/prod (GitRepository pro-makler aus
+# clusters/karibik/pro-makler.yaml, Branch main). Anders als Dev folgt Produktion nicht automatisch jedem Push:
+# der Image-Tag in deployment/prod/app/kustomization.yaml wird bewusst hochgestuft.
+# Plattformseite hier: Namespace + DB-Secrets (infrastructure/karibik/promakler-prod), DB-Rollen/Datenbanken
+# promakler-prod und promakler-prod-keycloak im gemeinsamen CNPG-Cluster (mit Barman-Backup).
+# Doku: docs/clusters/gitops-karibik.md, Abschnitt 4r.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: promakler-prod-platform
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/karibik/promakler-prod
+  prune: true
+  dependsOn:
+    - name: cloudnative-pg-cluster
+    # Namespace keycloak (fuer das Secret promakler-prod-keycloak-db)
+    - name: keycloak-operator-source
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: promakler-prod-keycloak
+  namespace: flux-system
+spec:
+  # Keycloak-Start + Realm-Import dauern ein paar Minuten
+  timeout: 10m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: pro-makler
+  path: ./deployment/prod/keycloak
+  prune: true
+  dependsOn:
+    - name: promakler-prod-platform
+    - name: keycloak-operator
+    - name: cert-manager
+    - name: traefik
+    # Cilium-Policies des Namespace keycloak
+    - name: keycloak
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      name: promakler-prod
+      namespace: keycloak
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: promakler-prod
+  namespace: flux-system
+spec:
+  timeout: 10m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: pro-makler
+  path: ./deployment/prod/app
+  prune: true
+  dependsOn:
+    # Backend prueft beim Start die OIDC-Discovery des Realms
+    - name: promakler-prod-keycloak
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: pro-makler-backend
+      namespace: promakler-prod
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: pro-makler-frontend
+      namespace: promakler-prod

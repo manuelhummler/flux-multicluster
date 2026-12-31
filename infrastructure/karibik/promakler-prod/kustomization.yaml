@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Plattformseite der Pro-Makler-PRODUKTION (App-Manifeste im GitLab-Repo hummler-gbr/pro-makler, Ordner deployment/prod).
+# Hier: Namespace promakler-prod und die DB-Zugaenge (dieselben SOPS-Dateien wie die CNPG-Rollen promakler-prod*).
+# Kein namespace: auf Kustomization-Ebene – die Secrets gehen bewusst in zwei verschiedene Namespaces.
+# Der Deploy-Key und die GitRepository pro-makler kommen von der Dev-Umgebung (infrastructure/karibik/pro-makler).
+resources:
+  - namespace.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+secretGenerator:
+  # Backend -> CNPG (DB_USERNAME/DB_PASSWORD per secretKeyRef username/password)
+  - name: promakler-prod-db
+    namespace: promakler-prod
+    type: kubernetes.io/basic-auth
+    envs:
+      - ../cloudnative-pg-cluster/secrets/promakler-prod-encrypted.env
+  # Keycloak-CR promakler-prod (Namespace keycloak, Operator sieht nur seinen Namespace) -> CNPG
+  - name: promakler-prod-keycloak-db
+    namespace: keycloak
+    type: kubernetes.io/basic-auth
+    envs:
+      - ../cloudnative-pg-cluster/secrets/promakler-prod-keycloak-encrypted.env

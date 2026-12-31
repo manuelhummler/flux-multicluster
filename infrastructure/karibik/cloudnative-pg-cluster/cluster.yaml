@@ -58,6 +58,19 @@ spec:
         comment: pro-makler keycloak instance user
         passwordSecret:
           name: promakler-keycloak-secret
+      # Pro Makler PRODUKTION (promakler.hummler.com, infrastructure/karibik/promakler-prod): getrennt von Dev
+      - name: promakler-prod
+        login: true
+        # wie promakler: Flyway (V001) legt die NOLOGIN-Rolle promakler_app an -> CREATEROLE
+        createrole: true
+        comment: pro-makler PRODUKTION backend user (Flyway + SET ROLE promakler_app)
+        passwordSecret:
+          name: promakler-prod-secret
+      - name: promakler-prod-keycloak
+        login: true
+        comment: pro-makler PRODUKTION keycloak instance user
+        passwordSecret:
+          name: promakler-prod-keycloak-secret
       # Keycloak-Instanz "beg" fuer die Preview-Umgebungen von beg-verwaltung (Doku 4j)
       - name: beg-keycloak
         login: true
