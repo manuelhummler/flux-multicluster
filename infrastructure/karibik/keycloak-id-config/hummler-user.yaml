@@ -52,4 +52,7 @@ spec:
       - name: hindsight-mcp
         policy:
           resolve: Always
+      - name: mail-mcp
+        policy:
+          resolve: Always
     exhaustive: false

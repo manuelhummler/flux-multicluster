@@ -990,3 +990,31 @@ spec:
       kind: Deployment
       name: abi-ergebnisse
       namespace: abi-ergebnisse
+---
+# mail-mcp: IMAP-Postfach (All-Inkl) als MCP-Server fuer claude.ai, lesen und Entwuerfe (Doku gitops-karibik.md 4q)
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: mail-mcp
+  namespace: flux-system
+spec:
+  timeout: 5m0s
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: traefik
+    - name: cluster-issuer
+    - name: keycloak-id-config
+  path: ./infrastructure/karibik/mail-mcp
+  prune: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: mail-mcp
+      namespace: mail-mcp

@@ -1,0 +1,69 @@
+# Client fuer claude.ai (Custom Connector "Postfach") am MCP-Server mail-mcp (https://mail-mcp.hummler.com/mcp).
+# Aufbau wie client-claude-hindsight.yaml: Code-Flow mit PKCE, Access Token als Bearer; der oauth2-proxy im Pod mail-mcp
+# prueft Aussteller, aud=claude-mail und Gruppe mail-mcp.
+# Secret: client-secret-claude-mail-encrypted.yaml (hier) und karibik/mail-mcp/mail-mcp-encrypted.env.
+# Doku: gitops-karibik.md, Abschnitt 4q.
+apiVersion: openidclient.keycloak.m.crossplane.io/v1alpha3
+kind: Client
+metadata:
+  name: claude-mail
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientId: claude-mail
+    name: claude.ai -> Postfach (MCP)
+    enabled: true
+    accessType: CONFIDENTIAL
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    implicitFlowEnabled: false
+    serviceAccountsEnabled: false
+    pkceCodeChallengeMethod: S256
+    # Rueckweg der gehosteten Claude-Apps (Web, Desktop, Mobil), siehe claude.com/docs/connectors/building/authentication
+    validRedirectUris:
+      - https://claude.ai/api/mcp/auth_callback
+    clientSecretSecretRef:
+      name: claude-mail-client-secret
+      key: client-secret
+---
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: AudienceProtocolMapper
+metadata:
+  name: claude-mail-audience
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: claude-mail
+    name: aud
+    includedClientAudience: claude-mail
+    addToAccessToken: true
+    addToIdToken: false
+---
+apiVersion: openidgroup.keycloak.m.crossplane.io/v1alpha1
+kind: GroupMembershipProtocolMapper
+metadata:
+  name: claude-mail-groups
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    clientIdRef:
+      name: claude-mail
+    name: groups
+    claimName: groups
+    fullPath: false
+    addToAccessToken: true
+    addToIdToken: false
+    addToUserinfo: false

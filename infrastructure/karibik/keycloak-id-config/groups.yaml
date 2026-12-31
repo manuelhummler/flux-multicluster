@@ -57,3 +57,18 @@ spec:
     realmIdRef:
       name: hummler
     name: hindsight-mcp
+---
+# Zugriff von claude.ai auf Manuels Postfach bei All-Inkl ueber den MCP-Server mail-mcp (Doku 4q). Wer in dieser Gruppe
+# ist, liest alle Mails und legt Entwuerfe an.
+apiVersion: group.keycloak.m.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: mail-mcp
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: keycloak-id
+  forProvider:
+    realmIdRef:
+      name: hummler
+    name: mail-mcp

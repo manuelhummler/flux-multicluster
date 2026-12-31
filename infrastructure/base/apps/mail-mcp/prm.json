@@ -1,0 +1,7 @@
+{
+  "resource": "https://mail-mcp.hummler.com/mcp",
+  "resource_name": "Postfach (IMAP)",
+  "authorization_servers": ["https://id.hummler.com/realms/hummler"],
+  "scopes_supported": ["openid"],
+  "bearer_methods_supported": ["header"]
+}
