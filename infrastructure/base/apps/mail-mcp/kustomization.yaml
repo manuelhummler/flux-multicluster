@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mail-mcp
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - ingressroute.yaml
+  - networkPolicy.yaml
+  - ../../ciliumNetworkPolicy
+  # HTTP-01-Solver von cert-manager muss hinter default-deny von Traefik erreichbar sein (8089)
+  - ../../ciliumNetworkPolicy/allow-acme.yaml
+# Namen mit Hash: eine Aenderung an Code oder Konfiguration startet den Pod von selbst neu
+configMapGenerator:
+  - name: mail-mcp-app
+    files:
+      - app/mail_mcp.py
+  - name: mail-mcp-auth
+    files:
+      - alpha-config.yaml
+      - prm.json

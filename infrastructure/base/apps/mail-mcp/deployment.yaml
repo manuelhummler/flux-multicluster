@@ -1,0 +1,156 @@
+# IMAP-Postfach als MCP-Server fuer claude.ai (Doku gitops-karibik.md 4q): lesen, suchen, Entwuerfe anlegen.
+# Zwei Container in einem Pod: oauth2-proxy (4180) prueft das Keycloak-Token, mail-mcp lauscht nur auf 127.0.0.1.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail-mcp
+  labels:
+    app.kubernetes.io/name: mail-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mail-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mail-mcp
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mail-mcp
+          image: python:3.15-alpine
+          command: ["python", "-B", "/app/mail_mcp.py"]
+          env:
+            # nur fuer das Datum in Entwuerfen; Alpine hat keine Zeitzonendaten, daher die POSIX-Schreibweise
+            - name: TZ
+              value: CET-1CEST,M3.5.0,M10.5.0/3
+          envFrom:
+            # IMAP_HOST, IMAP_USER, IMAP_PASSWORD, MAIL_FROM
+            - secretRef:
+                name: mail-mcp-imap
+          readinessProbe:
+            exec:
+              command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+            initialDelaySeconds: 10
+            periodSeconds: 60
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --alpha-config=/etc/oauth2-proxy/alpha-config.yaml
+            - --email-domain=*
+            # claude.ai schickt ein Keycloak-Access-Token als Bearer; keine Cookie-Sessions
+            - --skip-jwt-bearer-tokens=true
+            # 401 statt Weiterleitung zum Login (claude.ai startet die Anmeldung selbst)
+            - --api-route=^/mcp
+            - --skip-auth-route=GET=^/\.well-known/oauth-protected-resource/
+            - --skip-provider-button=true
+            - --silence-ping-logging=true
+            - --cookie-secure=true
+            - --cookie-name=_mail_mcp
+          env:
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: mail-mcp-auth
+                  key: cookie-secret
+          ports:
+            - name: http
+              containerPort: 4180
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/oauth2-proxy
+              readOnly: true
+            - name: prm
+              mountPath: /var/www/prm
+              readOnly: true
+            - name: secrets
+              mountPath: /etc/oauth2-proxy-secrets
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: mail-mcp-app
+        - name: config
+          configMap:
+            name: mail-mcp-auth
+            items:
+              - key: alpha-config.yaml
+                path: alpha-config.yaml
+        # Datei heisst "mcp", passend zu /.well-known/oauth-protected-resource/mcp
+        - name: prm
+          configMap:
+            name: mail-mcp-auth
+            items:
+              - key: prm.json
+                path: mcp
+        - name: secrets
+          secret:
+            secretName: mail-mcp-auth
+            items:
+              - key: client-secret
+                path: client-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mail-mcp
+  labels:
+    app.kubernetes.io/name: mail-mcp
+spec:
+  selector:
+    app.kubernetes.io/name: mail-mcp
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http

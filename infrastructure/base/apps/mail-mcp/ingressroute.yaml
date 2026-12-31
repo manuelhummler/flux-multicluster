@@ -1,0 +1,57 @@
+# DNS: *.hummler.com zeigt per Wildcard auf karibik, kein eigener Eintrag noetig.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mail-mcp-tls
+spec:
+  secretName: mail-mcp-tls
+  dnsNames:
+    - mail-mcp.hummler.com
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: mail-mcp
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`mail-mcp.hummler.com`) && Path(`/mcp`)
+      middlewares:
+        - name: mail-mcp-challenge
+      services:
+        - name: mail-mcp
+          port: 4180
+    - kind: Rule
+      match: Host(`mail-mcp.hummler.com`) && Path(`/.well-known/oauth-protected-resource/mcp`)
+      middlewares:
+        - name: mail-mcp-prm-json
+      services:
+        - name: mail-mcp
+          port: 4180
+  tls:
+    secretName: mail-mcp-tls
+---
+# Zeiger auf die Protected Resource Metadata; claude.ai wertet ihn nur auf einer 401 aus
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: mail-mcp-challenge
+spec:
+  headers:
+    customResponseHeaders:
+      WWW-Authenticate: Bearer resource_metadata="https://mail-mcp.hummler.com/.well-known/oauth-protected-resource/mcp"
+---
+# Die Datei hat keine Endung; ohne das waere sie text/plain
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: mail-mcp-prm-json
+spec:
+  headers:
+    customResponseHeaders:
+      Content-Type: application/json

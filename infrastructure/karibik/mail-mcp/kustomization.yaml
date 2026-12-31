@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# IMAP-Postfach (All-Inkl) als MCP-Server fuer claude.ai, siehe docs/clusters/gitops-karibik.md, Abschnitt 4q.
+namespace: mail-mcp
+resources:
+  - ../../base/apps/mail-mcp
+# Namen mit Hash: ein geaendertes Passwort startet den Pod von selbst neu
+secretGenerator:
+  # client-secret des Keycloak-Clients claude-mail (gleich wie
+  # keycloak-id-config/client-secret-claude-mail-encrypted.yaml) und cookie-secret (Pflicht fuer oauth2-proxy)
+  - name: mail-mcp-auth
+    envs:
+      - mail-mcp-encrypted.env
+  # Zugang zum Postfach, Vorlage: imap-account.env.example
+  # Bearbeiten: sops infrastructure/karibik/mail-mcp/imap-account-encrypted.env
+  - name: mail-mcp-imap
+    envs:
+      - imap-account-encrypted.env

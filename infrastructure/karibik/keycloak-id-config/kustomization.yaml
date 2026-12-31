@@ -21,3 +21,5 @@ resources:
   - client-grafana.yaml
   - client-secret-claude-hindsight-encrypted.yaml
   - client-claude-hindsight.yaml
+  - client-secret-claude-mail-encrypted.yaml
+  - client-claude-mail.yaml

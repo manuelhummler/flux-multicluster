@@ -2468,6 +2468,47 @@ Image gebacken (offline-fest, keine Google-Fotos-Links mehr zur Laufzeit).
 da der Tag gleich bleibt, triggert Flux nicht automatisch: `kubectl -n abi-ergebnisse
 rollout restart deploy/abi-ergebnisse` zieht das neue Bild.
 
+## 4q. mail-mcp – Postfach bei All-Inkl für claude.ai (vorbereitet 2026-12-31)
+
+claude.ai (Web, Desktop, Mobil) erreicht ein IMAP-Postfach als **Custom Connector** unter
+`https://mail-mcp.hummler.com/mcp`: Ordner auflisten, suchen, lesen, **Entwürfe anlegen**. Senden, Löschen, Verschieben
+und „als gelesen markieren“ gibt es nicht. Anmeldung wie beim Hindsight-Connector (4g „claude.ai im Web“).
+
+| Thema | Entscheidung | Begründung |
+| ----- | ------------ | ---------- |
+| Server | Eigenes Skript `base/apps/mail-mcp/app/mail_mcp.py`, nur Python-Standardbibliothek, als ConfigMap in `python:3.15-alpine` | Kein fertiger Server passte: `nikolausm/imap-mcp-server` spricht nur stdio (Brücke und eigenes Image nötig), `q23/mailbox-mcp` kann keine Entwürfe, bei `cldt-fr/imap-mcp` ist Senden fest eingebaut und es braucht Postgres und Clerk. |
+| Kein Senden | Dreifach: kein SMTP-Code, Ordner werden nur schreibgeschützt geöffnet (`EXAMINE`), einziger Schreibbefehl ist `APPEND` in den Entwurfsordner; Cilium lässt nur `*.kasserver.com:993` zu, die SMTP-Ports sind zu | Auch eine Mail mit eingeschleusten Anweisungen kann über diesen Server nichts verschicken. |
+| Anmeldung | OAuth über `id.hummler.com`, Client `claude-mail`, Gruppe `mail-mcp` (Mitglied `hummli`); oauth2-proxy im selben Pod prüft Aussteller, `aud` und Gruppe | Der MCP-Server lauscht nur auf `127.0.0.1`, an ihn kommt man nur durch den Proxy. |
+
+**Einrichten (einmalig):**
+
+1. Zugang eintragen (Werte wie in `imap-account.env.example`), am besten vor dem Merge:
+   `sops infrastructure/karibik/mail-mcp/imap-account-encrypted.env`
+2. Nach dem Ausrollen das Client-Secret lesen:
+   `sops -d infrastructure/karibik/mail-mcp/mail-mcp-encrypted.env | grep client-secret`
+3. claude.ai → Einstellungen → Connectors → „Custom Connector hinzufügen“: URL `https://mail-mcp.hummler.com/mcp`
+   (ohne `/` am Ende), OAuth Client ID `claude-mail` und das Secret. „Verbinden“ → Login als `hummli`.
+
+**Prüfen:**
+
+```bash
+curl -s https://mail-mcp.hummler.com/.well-known/oauth-protected-resource/mcp               # JSON
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://mail-mcp.hummler.com/mcp            # 401
+kubectl -n mail-mcp logs deploy/mail-mcp -c oauth2-proxy --tail=50                          # Auth-Fehler mit Grund
+python3 -m unittest discover -s infrastructure/base/apps/mail-mcp/app                       # Tests des Skripts
+```
+
+**Stolpersteine:**
+
+- **„Anmeldung am Postfach abgelehnt“** → Benutzername oder Passwort in `imap-account-encrypted.env`. Nach einer Änderung
+  startet der Pod von selbst neu (Secret-Name mit Hash).
+- **„Mailserver … nicht erreichbar“** → `IMAP_HOST` muss `<KAS-Login>.kasserver.com` sein. Eine eigene Domain blockt Cilium,
+  und das Zertifikat würde nicht passen.
+- **Entwurf landet im falschen Ordner** → `IMAP_DRAFTS_FOLDER` setzen (Name wie in `list_folders`).
+- **Eingeschleuste Anweisungen in Mails:** Der Server verhindert nur das Senden über sich selbst. Sind im selben Chat andere
+  Connectoren aktiv, die etwas nach außen schreiben können, deren Aufrufe einzeln bestätigen.
+- Anhänge zeigt der Server mit Name und Größe an, den Inhalt liefert er nicht.
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):

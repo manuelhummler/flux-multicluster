@@ -1,0 +1,30 @@
+# oauth2-proxy "alpha config" (Muster: karibik/hindsight/claude-mcp.yaml). Der Rest steht als Argument im Deployment.
+server:
+  bindAddress: 0.0.0.0:4180
+upstreamConfig:
+  upstreams:
+    # MCP-Server im selben Pod; ohne "/" am Ende vergleicht oauth2-proxy exakt
+    - id: mail-mcp
+      path: /mcp
+      uri: http://127.0.0.1:8080
+      timeout: 120s
+    # Protected Resource Metadata (RFC 9728) als Datei, ohne Anmeldung (--skip-auth-route)
+    - id: prm
+      path: /.well-known/oauth-protected-resource/
+      uri: file:///var/www/prm/
+providers:
+  - id: keycloak
+    provider: keycloak-oidc
+    clientID: claude-mail
+    clientSecretFile: /etc/oauth2-proxy-secrets/client-secret
+    code_challenge_method: S256
+    allowedGroups:
+      - mail-mcp
+    oidcConfig:
+      issuerURL: https://id.hummler.com/realms/hummler
+      emailClaim: email
+      groupsClaim: groups
+      # aud des Access Tokens muss claude-mail enthalten (Audience-Mapper im Client)
+      audienceClaims:
+        - aud
+      insecureAllowUnverifiedEmail: true

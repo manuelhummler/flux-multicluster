@@ -1,0 +1,54 @@
+# Grundlage: default-deny aus base/ciliumNetworkPolicy (alles zu ausser DNS).
+
+# Traefik -> oauth2-proxy
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress-from-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mail-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "4180"
+---
+# mail-mcp -> All-Inkl, nur IMAPS. SMTP (25, 465, 587) bleibt zu: aus diesem Pod kann nichts gesendet werden.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-to-all-inkl-imap
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mail-mcp
+  egress:
+    - toFQDNs:
+        - matchPattern: "*.kasserver.com"
+      toPorts:
+        - ports:
+            - port: "993"
+---
+# oauth2-proxy -> id.hummler.com (OIDC-Discovery, JWKS). Die LB-IP hat ipMode VIP, Cilium leitet sie direkt auf die
+# Traefik-Pods um, Ziel ist daher Traefik websecure (8443). Wie bei hindsight-mcp-auth (Doku 4g) und dtrack (4n).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-egress-to-traefik
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mail-mcp
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.cilium.k8s.policy.serviceaccount: traefik
+            io.kubernetes.pod.namespace: traefik
+      toPorts:
+        - ports:
+            - port: "8443"
