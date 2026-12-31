@@ -11,7 +11,7 @@ spec:
   url: https://github.com/keycloak/keycloak-k8s-resources
   ref:
     # Tag = Keycloak-Version (Operator und Server-Image sind gekoppelt)
-    tag: 26.8.2
+    tag: 26.8.3
   # nur die Kubernetes-Manifeste, kein OpenShift/OLM
   ignore: |
     # exclude
