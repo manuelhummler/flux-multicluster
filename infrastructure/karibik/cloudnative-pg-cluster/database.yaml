@@ -82,6 +82,29 @@ spec:
     name: postgres-cluster
   encoding: UTF8
 ---
+# Pro Makler PRODUKTION (promakler.hummler.com): App-DB und Keycloak-DB, getrennt von den Dev-DBs oben
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: promakler-prod
+spec:
+  name: promakler-prod
+  owner: promakler-prod
+  cluster:
+    name: postgres-cluster
+  encoding: UTF8
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: promakler-prod-keycloak
+spec:
+  name: promakler-prod-keycloak
+  owner: promakler-prod-keycloak
+  cluster:
+    name: postgres-cluster
+  encoding: UTF8
+---
 # Keycloak-Instanz "beg" (Preview-Umgebungen beg-verwaltung, Doku 4j)
 apiVersion: postgresql.cnpg.io/v1
 kind: Database

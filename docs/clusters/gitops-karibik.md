@@ -2509,6 +2509,28 @@ python3 -m unittest discover -s infrastructure/base/apps/mail-mcp/app           
   Connectoren aktiv, die etwas nach außen schreiben können, deren Aufrufe einzeln bestätigen.
 - Anhänge zeigt der Server mit Name und Größe an, den Inhalt liefert er nicht.
 
+## 4r. Pro Makler – Produktivumgebung `promakler.hummler.com` (eingerichtet 2026-12-31)
+
+Muster wie die Dev-Umgebung (`clusters/karibik/pro-makler.yaml`): die Manifeste liegen im GitLab-Repo
+`hummler-gbr/pro-makler`, hier nur die Plattformseite. Details (Hochstufen, Secrets, Ersteinrichtung): dort
+`deployment/README.md`, Abschnitt „Produktion“.
+
+| Teil | Ort | Flux-Kustomization |
+|---|---|---|
+| Namespace `promakler-prod`, DB-Secrets `promakler-prod-db` / `promakler-prod-keycloak-db` (Namespace keycloak) | `infrastructure/karibik/promakler-prod` | `promakler-prod-platform` |
+| DB-Rollen/Datenbanken `promakler-prod`, `promakler-prod-keycloak` | `infrastructure/karibik/cloudnative-pg-cluster` (Barman-Backup) | `cloudnative-pg-cluster` |
+| Keycloak-Instanz `promakler-prod` (`auth.promakler.hummler.com`) | pro-makler-Repo `deployment/prod/keycloak` | `promakler-prod-keycloak` |
+| App (`promakler.hummler.com`) | pro-makler-Repo `deployment/prod/app` | `promakler-prod` |
+
+Quelle ist dieselbe GitRepository `pro-makler` (Branch main, nur `/deployment`). Produktion folgt trotzdem nicht jedem
+Push: der CI-Job `deploy:tag` schreibt nur `deployment/app` (Dev), den Tag in `deployment/prod/app` stuft man bewusst hoch.
+DNS: der All-Inkl-Wildcard `*.hummler.com` zeigt schon auf den Traefik-LB.
+
+```bash
+flux --context karibik get kustomizations promakler-prod-platform promakler-prod-keycloak promakler-prod
+kubectl --context karibik -n promakler-prod get pods,ingress,certificate
+```
+
 ## 5. Rezept: weitere App nach karibik holen (Phase 1-3)
 
 Für jede App denselben Ablauf (vgl. [CLAUDE.md](../../CLAUDE.md) „Adding a New Application"):
